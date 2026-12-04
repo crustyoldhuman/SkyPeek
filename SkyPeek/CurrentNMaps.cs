@@ -628,6 +628,7 @@ namespace SkyPeek
 			string? currentSunsetStr = daily.GetProperty("sunset").GetArrayLength() > 0 ? daily.GetProperty("sunset")[0].GetString() : null;
 			data.Sunrise = string.IsNullOrEmpty(currentSunriseStr) ? "--:--" : DateTime.Parse(currentSunriseStr).ToString(timeFormatWithMeridiem).ToLower();
 			data.Sunset = string.IsNullOrEmpty(currentSunsetStr) ? "--:--" : DateTime.Parse(currentSunsetStr).ToString(timeFormatWithMeridiem).ToLower();
+			(data.MoonPhaseName, data.MoonPhaseGeometry) = GetMoonPhase(DateTime.UtcNow, lat);
 
 			_ = double.TryParse(data.Precip, out double precipVal);
 			string precipText = precipVal > 0 ? $"You can expect some precipitation, with totals reaching around **{data.Precip} {(useCm ? "cm" : "inches")}**." : "Conditions are expected to be **dry** throughout the day.";
@@ -915,6 +916,80 @@ namespace SkyPeek
 		private static string GetWindDirection(int degrees)
 		{
 			return _windDirections[(int)Math.Round((degrees % 360) / 45.0)];
+		}
+
+		public static (string Name, string? Geometry) GetMoonPhase(DateTime utcTime, double latitude)
+		{
+			double jd = (utcTime.ToUniversalTime() - new DateTime(2000, 1, 1, 12, 0, 0, DateTimeKind.Utc)).TotalDays + 2451545.0;
+			double t = (jd - 2451545.0) / 36525.0;
+			double t2 = t * t;
+			double t3 = t2 * t;
+			double t4 = t3 * t;
+
+			double d = 297.8501921 + 445267.1114034 * t - 0.0018819 * t2 + t3 / 545868.0 - t4 / 113065000.0;
+			double m = 357.5291092 + 35999.0502909 * t - 0.0001536 * t2 + t3 / 24490000.0;
+			double mPrime = 134.9633964 + 477198.8675055 * t + 0.0087414 * t2 + t3 / 69699.0 - t4 / 14712000.0;
+
+			const double degToRad = Math.PI / 180.0;
+			double dRad = d * degToRad;
+			double mRad = m * degToRad;
+			double mPrimeRad = mPrime * degToRad;
+
+			double elongation = d
+				+ 6.289 * Math.Sin(mPrimeRad)
+				- 2.100 * Math.Sin(mRad)
+				+ 1.274 * Math.Sin(2.0 * dRad - mPrimeRad)
+				+ 0.658 * Math.Sin(2.0 * dRad)
+				+ 0.214 * Math.Sin(2.0 * mPrimeRad)
+				+ 0.110 * Math.Sin(dRad);
+
+			double phaseAngle = ((elongation % 360.0) + 360.0) % 360.0;
+
+			string name = phaseAngle switch
+			{
+				< 6.5 or >= 353.5 => "New Moon",
+				< 83.5 => "Waxing Crescent Moon",
+				< 96.5 => "First Quarter Moon",
+				< 173.5 => "Waxing Gibbous Moon",
+				< 186.5 => "Full Moon",
+				< 263.5 => "Waning Gibbous Moon",
+				< 276.5 => "Last Quarter Moon",
+				_ => "Waning Crescent Moon"
+			};
+
+			double cosVal = Math.Cos(phaseAngle * degToRad);
+			double illumination = (1.0 - cosVal) / 2.0;
+			bool isWaxing = phaseAngle < 180.0;
+			bool litOnRight = latitude >= 0 ? isWaxing : !isWaxing;
+
+			string? geometry;
+			if (illumination < 0.005)
+			{
+				geometry = null;
+			}
+			else if (illumination > 0.995)
+			{
+				geometry = "M 12,0 A 12,12 0 1 1 12,24 A 12,12 0 1 1 12,0 Z";
+			}
+			else
+			{
+				double rx = 12.0 * Math.Abs(cosVal);
+				int outerSweep = litOnRight ? 1 : 0;
+
+				if (rx < 0.05)
+				{
+					geometry = $"M 12,0 A 12,12 0 0 {outerSweep} 12,24 L 12,0 Z";
+				}
+				else
+				{
+					bool isCrescent = cosVal > 0;
+					int innerSweep = (litOnRight == isCrescent) ? 0 : 1;
+					string rxStr = rx.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+					geometry = $"M 12,0 A 12,12 0 0 {outerSweep} 12,24 A {rxStr},12 0 0 {innerSweep} 12,0 Z";
+				}
+			}
+
+			return (name, geometry);
 		}
 
 		public static readonly DependencyProperty FormattedTextProperty =

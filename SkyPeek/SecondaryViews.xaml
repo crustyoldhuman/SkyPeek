@@ -289,6 +289,19 @@
 											<Span local:WeatherService.FormattedText="{Binding CurrentWeather.DailySummary, FallbackValue=--}"/>
 										</Paragraph>
 
+										<BlockUIContainer Margin="6,4,0,0">
+											<StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
+												<Viewbox Width="16" Height="16" Stretch="Uniform" Margin="0,0,6,0" VerticalAlignment="Center">
+													<Canvas Width="24" Height="24">
+														<Ellipse Width="24" Height="24" Fill="Black"/>
+														<Path Data="{Binding CurrentWeather.MoonPhaseGeometry, FallbackValue={x:Null}, TargetNullValue={x:Null}}" Fill="#F5E8C7"/>
+														<Ellipse Width="24" Height="24" Fill="Transparent" Stroke="#40F5E8C7" StrokeThickness="0.75"/>
+													</Canvas>
+												</Viewbox>
+												<TextBlock Text="{Binding CurrentWeather.MoonPhaseName, FallbackValue=--}" Foreground="{DynamicResource PrimaryTextBrush}" FontSize="13" FontWeight="Normal" VerticalAlignment="Center" Effect="{x:Null}"/>
+											</StackPanel>
+										</BlockUIContainer>
+
 										<BlockUIContainer Margin="0,14,0,12">
 											<Rectangle Height="1" Width="180" HorizontalAlignment="Center" Fill="{DynamicResource PrimaryTextBrush}">
 												<Rectangle.OpacityMask>

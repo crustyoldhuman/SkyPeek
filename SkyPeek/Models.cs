@@ -434,6 +434,8 @@ namespace SkyPeek
 			IconPath = other.IconPath;
 			Sunrise = other.Sunrise;
 			Sunset = other.Sunset;
+			MoonPhaseName = other.MoonPhaseName;
+			MoonPhaseGeometry = other.MoonPhaseGeometry;
 			DailySummary = other.DailySummary;
 			PrimaryPollutant = other.PrimaryPollutant;
 			PeakPm25 = other.PeakPm25;
@@ -473,6 +475,8 @@ namespace SkyPeek
 		public string? IconPath { get; set; } = null;
 		public string Sunrise { get; set; } = "--:--";
 		public string Sunset { get; set; } = "--:--";
+		public string MoonPhaseName { get; set; } = "--";
+		public string? MoonPhaseGeometry { get; set; } = null;
 		public string DailySummary { get; set; } = "";
 		public string PrimaryPollutant { get; set; } = "--";
 		public string PeakPm25 { get; set; } = "--";

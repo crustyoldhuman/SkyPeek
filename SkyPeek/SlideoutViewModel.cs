@@ -122,6 +122,7 @@ namespace SkyPeek
 		private readonly System.Windows.Threading.DispatcherTimer? _clockTimer;
 		private int _lastEvaluatedHour = -1;
 		private int _lastEvaluatedDay = -1;
+		private int _lastEvaluatedMoonDay = -1;
 
 		private readonly System.Windows.Threading.DispatcherTimer? _animationToggleTimer;
 
@@ -178,6 +179,19 @@ namespace SkyPeek
 			if (DateTime.TryParse(_currentWeather.Sunset, out DateTime parsedSunset))
 			{
 				SunsetOpacity = now.TimeOfDay > parsedSunset.TimeOfDay ? 0.3 : 1.0;
+			}
+
+			if (now.Day != _lastEvaluatedMoonDay || string.IsNullOrEmpty(_currentWeather.MoonPhaseName) || _currentWeather.MoonPhaseName == "--")
+			{
+				_lastEvaluatedMoonDay = now.Day;
+				var (moonName, moonGeometry) = WeatherService.GetMoonPhase(DateTime.UtcNow, _currentWeather.Latitude);
+				if (_currentWeather.MoonPhaseName != moonName || _currentWeather.MoonPhaseGeometry != moonGeometry)
+				{
+					_currentWeather.MoonPhaseName = moonName;
+					_currentWeather.MoonPhaseGeometry = moonGeometry;
+					_currentWeather.NotifyPropertyChanged(nameof(CachedWeatherData.MoonPhaseName));
+					_currentWeather.NotifyPropertyChanged(nameof(CachedWeatherData.MoonPhaseGeometry));
+				}
 			}
 
 			if (now.Hour != _lastEvaluatedHour && _pristineWeather?.HourlyData != null)
@@ -334,6 +348,7 @@ namespace SkyPeek
 						_currentWeather.DailyData = value.DailyData?.Select(d => { var c = new DailyForecast(); c.CopyFrom(d); return c; }).ToList() ?? [];
 						_lastEvaluatedHour = -1;
 						_lastEvaluatedDay = -1;
+						_lastEvaluatedMoonDay = -1;
 						EvaluateTimeState();
 						EvaluatePollutants();
 						OnPropertyChanged();
@@ -343,6 +358,7 @@ namespace SkyPeek
 						_currentWeather.CopyScalarPropertiesFrom(value);
 						_lastEvaluatedHour = -1;
 						_lastEvaluatedDay = -1;
+						_lastEvaluatedMoonDay = -1;
 						EvaluateTimeState();
 						EvaluatePollutants();
 						_currentWeather.NotifyAllPropertiesChanged();
