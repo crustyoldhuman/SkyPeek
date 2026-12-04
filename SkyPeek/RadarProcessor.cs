@@ -239,15 +239,21 @@ namespace SkyPeek
 			if (width <= 0 || height <= 0 || frameCount == 0) return;
 
 			Grid watermarkGrid = CreateWatermarkGrid(width, height);
-			var renderedFrames = new List<RenderTargetBitmap>();
+			var encodedFrames = new List<byte[]>(frameCount);
 
 			for (int i = 0; i < frameCount; i++)
 			{
 				await stepFrameCallback(i);
-				renderedFrames.Add(CaptureRenderFrame(container, watermarkGrid));
+				RenderTargetBitmap rtb = CaptureRenderFrame(container, watermarkGrid);
+
+				PngBitmapEncoder pngEncoder = new();
+				pngEncoder.Frames.Add(BitmapFrame.Create(rtb));
+				using MemoryStream pngStream = new();
+				pngEncoder.Save(pngStream);
+				encodedFrames.Add(pngStream.ToArray());
 			}
 
-			await Task.Run(() => SaveRadarGif(renderedFrames, outputPath));
+			await Task.Run(() => SaveRadarGif(encodedFrames, outputPath));
 		}
 
 		public static void CopyRadarToClipboard(RenderTargetBitmap rtb)
@@ -271,21 +277,15 @@ namespace SkyPeek
 			}
 		}
 
-		public static void SaveRadarGif(List<RenderTargetBitmap> renderedFrames, string outputPath)
+		public static void SaveRadarGif(List<byte[]> encodedFrames, string outputPath)
 		{
 			using var collection = new MagickImageCollection();
 
-			for (int i = 0; i < renderedFrames.Count; i++)
+			for (int i = 0; i < encodedFrames.Count; i++)
 			{
-				var pngEncoder = new PngBitmapEncoder();
-				pngEncoder.Frames.Add(BitmapFrame.Create(renderedFrames[i]));
-				using var pngStream = new MemoryStream();
-				pngEncoder.Save(pngStream);
-				pngStream.Position = 0;
-
-				var magickImage = new MagickImage(pngStream)
+				var magickImage = new MagickImage(encodedFrames[i])
 				{
-					AnimationDelay = (i == renderedFrames.Count - 1) ? 150U : 25U
+					AnimationDelay = (i == encodedFrames.Count - 1) ? 150U : 25U
 				};
 
 				collection.Add(magickImage);

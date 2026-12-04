@@ -344,7 +344,7 @@ namespace SkyPeek
 				RadarLocationDot.Visibility = Visibility.Hidden;
 				RadarMapContainer.UpdateLayout();
 
-				string desktopPath = Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+				string desktopPath = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
 				string filePath = System.IO.Path.Combine(desktopPath, $"SkyPeek_Radar_{DateTime.Now:yyyyMMdd_HHmmss}.gif");
 
 				await RadarProcessor.SaveRadarGifFromContainerAsync(RadarMapContainer, _radarFrames.Count, async (i) =>
@@ -358,7 +358,8 @@ namespace SkyPeek
 			}
 			catch (Exception ex)
 			{
-				System.Diagnostics.Debug.WriteLine($"GIF save error: {ex.Message}");
+				System.Diagnostics.Debug.WriteLine($"GIF save error: {ex}");
+				ToastNotification.TriggerToast(ToastText, "Failed to save GIF");
 			}
 			finally
 			{

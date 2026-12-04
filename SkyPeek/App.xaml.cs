@@ -18,14 +18,7 @@ namespace SkyPeek
 				e.Handled = true; // Prevent immediate silent exit
 			};
 
-			AppDomain.CurrentDomain.UnhandledException += (sender, e) =>
-			{
-				Exception ex = e.ExceptionObject as Exception ?? new Exception("Unknown AppDomain crash");
-				LogCrash(ex, "Background Thread Crash");
-				// Showing a MessageBox via Dispatcher on a crashing background thread causes deadlocks and silent exits.
-				// We display the MessageBox directly to the desktop to ensure it actually appears.
-				MessageBox.Show($"Background Thread Crash:\n{ex.Message}\n\n{ex.StackTrace}", "SkyPeek Fatal Error", MessageBoxButton.OK, MessageBoxImage.Error, MessageBoxResult.OK, MessageBoxOptions.DefaultDesktopOnly);
-			};
+			AppDomain.CurrentDomain.UnhandledException += OnCurrentDomainUnhandledException;
 
 			System.Threading.Tasks.TaskScheduler.UnobservedTaskException += (sender, e) =>
 			{
@@ -69,6 +62,7 @@ namespace SkyPeek
 				return;
 			}
 
+			PinWpfNativeRuntime();
 			base.OnStartup(e);
 
 			try
@@ -99,10 +93,51 @@ namespace SkyPeek
 			_host.StopAsync().GetAwaiter().GetResult();
 			_host.Dispose();
 			base.OnExit(e);
+
+			_isExitingProcess = true;
+			AppDomain.CurrentDomain.UnhandledException -= OnCurrentDomainUnhandledException;
+		}
+
+		private static void OnCurrentDomainUnhandledException(object sender, UnhandledExceptionEventArgs e)
+		{
+			Exception ex = e.ExceptionObject as Exception ?? new Exception("Unknown AppDomain crash");
+			LogCrash(ex, "Background Thread Crash");
+			if (_isExitingProcess) return;
+
+			// Showing a MessageBox via Dispatcher on a crashing background thread causes deadlocks and silent exits.
+			// We display the MessageBox directly to the desktop to ensure it actually appears.
+			MessageBox.Show($"Background Thread Crash:\n{ex.Message}\n\n{ex.StackTrace}", "SkyPeek Fatal Error", MessageBoxButton.OK, MessageBoxImage.Error, MessageBoxResult.OK, MessageBoxOptions.DefaultDesktopOnly);
+		}
+
+		private static void PinWpfNativeRuntime()
+		{
+			if (_vcRuntimeHandle != 0) return;
+
+			string[] candidateDirs =
+			[
+				AppContext.BaseDirectory,
+				System.IO.Path.GetDirectoryName(typeof(Application).Assembly.Location) ?? string.Empty
+			];
+
+			foreach (string dir in candidateDirs)
+			{
+				if (string.IsNullOrEmpty(dir)) continue;
+
+				string candidatePath = System.IO.Path.Combine(dir, "vcruntime140_cor3.dll");
+				if (System.IO.File.Exists(candidatePath) &&
+					System.Runtime.InteropServices.NativeLibrary.TryLoad(candidatePath, out _vcRuntimeHandle))
+				{
+					return;
+				}
+			}
+
+			System.Runtime.InteropServices.NativeLibrary.TryLoad("vcruntime140_cor3.dll", out _vcRuntimeHandle);
 		}
 
 		private static System.Threading.Mutex _mutex = null!;
 		private static bool _ownsMutex = false;
+		private static nint _vcRuntimeHandle = 0;
+		private static volatile bool _isExitingProcess = false;
 
 		public static readonly System.Threading.Lock GlobalLogLock = new();
 		private const long MaxLogFileBytes = 1024 * 1024;
