@@ -245,4 +245,4 @@ SkyPeek connects to various free weather services to provide all of its features
 ---
 Thanks for checking out SkyPeek, I'm really proud of it. If you like it, please consider sharing it with a friend or on social media.<br>
 
-*Created with love by [crustyoldhuman](https://github.com/crustyoldhuman)*
+*-Created with love by [crustyoldhuman](https://github.com/crustyoldhuman)*
