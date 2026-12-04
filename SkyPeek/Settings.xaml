@@ -265,7 +265,7 @@
 						</StackPanel>
 						<CheckBox x:Name="UseAccentColorCheckbox" Content="Use Windows theme accent colors" Cursor="Arrow" Margin="15,0,0,6" Click="PreviewTheme_Changed"/>
 						<CheckBox x:Name="UseTransparencyCheckbox" Content="Disable window transparency" Cursor="Arrow" Margin="15,0,0,6" Click="PreviewTheme_Changed"/>
-						<CheckBox x:Name="UseAnimatedIcons" Content="Use animated weather icons (GPU intensive)" Cursor="Arrow" Margin="15,0,0,15"/>
+						<CheckBox x:Name="UseAnimatedIcons" Content="Use animated weather icons (uses GPU)" Cursor="Arrow" Margin="15,0,0,15"/>
 						<TextBlock Text="Scale weather window:" Foreground="{DynamicResource PrimaryTextBrush}" FontWeight="Normal" Margin="25,5,0,12" />
 						<StackPanel Orientation="Horizontal" Margin="0,0,0,0" HorizontalAlignment="Center" >
 							<Slider x:Name="SlideoutScaleSlider" Minimum="0.4" Maximum="3.0" Width="250" VerticalAlignment="Center"
