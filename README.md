@@ -146,8 +146,9 @@ To install via Microsoft Store, visit this URL: https://apps.microsoft.com/detai
 ## Daily Summary
 
 - To access the daily summary, click on the large weather icon above the current temperature display in the Current tab. 
-- Here, the entire day's weather is summarized for your selected location in paragraph form with bolded weather values — including a friendly sunscreen reminder, if you'll need it. 
-- Beneath the summary paragraph is a table for the day's Air Quality report. Here you can find both primary and secondary air pollutants and their severity ratings for the day for your selected location. 
+- Here, the entire day's weather is summarized for your selected location in paragraph form with bolded weather values — including a friendly sunscreen reminder, if you'll need it.
+- Beneath the summary paragraph you can find the days Moon phase as well. Make sure your water and crystals are good and charged. 
+- Below that is a table for the day's Air Quality report. Here you can find both primary and secondary air pollutants and their severity ratings for the day for your selected location. 
 - Like the Alerts page, the text here supports highlighting and copying so you can easily share your daily summary with friends or family. 
 
 ## Live Radar
