@@ -109,14 +109,17 @@ namespace SkyPeek
 
 							foreach (var alert in filteredAlerts)
 							{
-								var existingAlert = _currentAlerts.Find(a => a.Id == alert.Id);
+								alert.LocationKey = loc.DisplayName;
+								string seenKey = alert.ScopedId;
+
+								var existingAlert = _currentAlerts.Find(a => a.ScopedId == seenKey);
 								if (existingAlert != null)
 								{
 									alert.IsNew = alert.IsNew || existingAlert.IsNew;
 								}
 								else
 								{
-									alert.IsNew = alert.IsNew || !AppConfig.Current.SeenBackgroundAlertIds.Contains(alert.Id);
+									alert.IsNew = alert.IsNew || !AppConfig.Current.SeenBackgroundAlertIds.Contains(seenKey);
 								}
 
 								if (alert.IsNew) unreadTally++;

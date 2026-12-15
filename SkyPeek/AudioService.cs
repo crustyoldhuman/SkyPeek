@@ -33,7 +33,7 @@ namespace SkyPeek
 						else
 						{
 							string tempPath = Path.Combine(Path.GetTempPath(), toneToResolve);
-							if (!File.Exists(tempPath))
+							if (!File.Exists(tempPath) || new FileInfo(tempPath).Length == 0)
 							{
 								await Application.Current.Dispatcher.InvokeAsync(() =>
 								{
@@ -49,17 +49,17 @@ namespace SkyPeek
 						}
 					}
 
-					if (!File.Exists(path))
+					if (!File.Exists(path) || new FileInfo(path).Length == 0)
 					{
 						string fallbackPhysical = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Assets", "alerttone.wav");
-						if (File.Exists(fallbackPhysical))
+						if (File.Exists(fallbackPhysical) && new FileInfo(fallbackPhysical).Length > 0)
 						{
 							path = fallbackPhysical;
 						}
 						else
 						{
 							string fallbackTemp = Path.Combine(Path.GetTempPath(), "alerttone.wav");
-							if (!File.Exists(fallbackTemp))
+							if (!File.Exists(fallbackTemp) || new FileInfo(fallbackTemp).Length == 0)
 							{
 								await Application.Current.Dispatcher.InvokeAsync(() =>
 								{
@@ -75,18 +75,21 @@ namespace SkyPeek
 						}
 					}
 
-					if (!File.Exists(path)) return;
+					if (!File.Exists(path) || new FileInfo(path).Length == 0)
+					{
+						System.Diagnostics.Debug.WriteLine($"[AUDIO] Alert tone file missing or empty: '{path}'");
+						return;
+					}
 
 					for (int i = 0; i < playCount; i++)
 					{
-						if (shouldContinuePlaying != null && !shouldContinuePlaying()) break;
+						if (i > 0 && shouldContinuePlaying != null && !shouldContinuePlaying()) break;
 						var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 						MediaPlayer? player = null;
 
 						await Application.Current.Dispatcher.InvokeAsync(() =>
 						{
 							player = new MediaPlayer();
-							player.MediaOpened += (s, e) => player.Play();
 							player.MediaEnded += (s, e) =>
 							{
 								player.Close();
@@ -95,6 +98,7 @@ namespace SkyPeek
 							};
 							player.MediaFailed += (s, e) =>
 							{
+								System.Diagnostics.Debug.WriteLine($"[AUDIO] MediaFailed for '{path}': {e.ErrorException?.Message}");
 								player.Close();
 								lock (_activeMediaPlayers) { _activeMediaPlayers.Remove(player); }
 								tcs.TrySetResult(false);
@@ -102,6 +106,7 @@ namespace SkyPeek
 							player.Volume = Math.Clamp(alertVolume, 0.0, 1.0) * 0.95;
 							lock (_activeMediaPlayers) { _activeMediaPlayers.Add(player); }
 							player.Open(new Uri(path, UriKind.Absolute));
+							player.Play();
 						});
 
 						try

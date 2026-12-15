@@ -556,7 +556,11 @@
 										</Canvas>
 										<TextBlock Width="75" TextAlignment="Center" Text="{Binding Text, ElementName=RadarTimeText}" Foreground="{DynamicResource RadarTimeTextBrush}" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,4,4,0" Panel.ZIndex="9" Effect="{DynamicResource BaseTextShadowEffect}" Visibility="{DynamicResource OsDropShadowVisibility}" TextOptions.TextFormattingMode="{DynamicResource OsTextFormattingMode}" TextOptions.TextRenderingMode="{DynamicResource OsTextRenderingMode}" RenderOptions.ClearTypeHint="Enabled" />
 										<TextBlock x:Name="RadarTimeText" Width="75" TextAlignment="Center" Text="{Binding RadarTime}" Foreground="{DynamicResource RadarTimeTextBrush}" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,4,4,0" Panel.ZIndex="10" Effect="{DynamicResource SoftTextShadowEffect}" TextOptions.TextFormattingMode="{DynamicResource OsTextFormattingMode}" TextOptions.TextRenderingMode="{DynamicResource OsTextRenderingMode}" RenderOptions.ClearTypeHint="Enabled"/>
-										<TextBlock Text="© OSM contributors" ToolTip="© OpenStreetMap contributors" Style="{StaticResource SoftShadowText}" Foreground="{DynamicResource PrimaryTextBrush}" FontSize="12" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="4,0,0,2" Panel.ZIndex="10" />
+										<TextBlock ToolTip="Map data © OpenStreetMap contributors (ODbL) | Radar data provided by RainViewer" Style="{StaticResource SoftShadowText}" Foreground="{DynamicResource PrimaryTextBrush}" FontSize="10" LineHeight="11" LineStackingStrategy="BlockLineHeight" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="4,0,0,2" Panel.ZIndex="10">
+											<Run Text="© OpenStreetMap contributors"/>
+											<LineBreak/>
+											<Run Text="Radar: RainViewer"/>
+										</TextBlock>
 									</Grid>
 								</Border>
 

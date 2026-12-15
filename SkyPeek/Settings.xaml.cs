@@ -16,29 +16,16 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-using System.Net.Http;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Controls.Primitives;
-using Windows.UI.Notifications;
 
 namespace SkyPeek
 {
-	public class WhitespaceConverter : IValueConverter
-	{
-		public object Convert(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
-		{
-			if (value is string str) return string.Join(" ", str.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-			return value;
-		}
-		public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture) => throw new NotImplementedException();
-	}
-
 	/// <summary>
-	/// Interaction logic for Slideout.xaml
+	/// Interaction logic for Settings.xaml
 	/// </summary>
 	[System.Runtime.Versioning.SupportedOSPlatform("windows10.0.19041.0")]
 	public partial class Settings : Window
@@ -48,7 +35,6 @@ namespace SkyPeek
 		private string _customTonePath = "";
 		private int _previousToneIndex = 0;
 		private bool _isUpdatingDropdown = false;
-		private static readonly HttpClient _httpClient = new();
 		private System.Windows.Threading.DispatcherTimer? _scrollPreviewTimer;
 		private string _originalThemePreference = "System";
 		private bool _originalUseAccentColor = false;
@@ -78,9 +64,6 @@ namespace SkyPeek
 			EnableWeatherAlertsCheckbox.Checked += EnableWeatherAlertsCheckbox_Checked;
 			EnableWeatherAlertsCheckbox.Unchecked -= EnableWeatherAlertsCheckbox_Unchecked;
 			EnableWeatherAlertsCheckbox.Unchecked += EnableWeatherAlertsCheckbox_Unchecked;
-
-			// Force center screen on first launch (overrides XAML defaults)
-			this.WindowStartupLocation = WindowStartupLocation.CenterScreen;
 
 			ApplySavedSize();
 
@@ -799,8 +782,6 @@ namespace SkyPeek
 			{
 				this.Opacity = 0.0;
 				this.Hide();
-				AppConfig.Current.SettingsLeft = this.Left;
-				AppConfig.Current.SettingsTop = this.Top;
 				return;
 			}
 
@@ -822,9 +803,6 @@ namespace SkyPeek
 					if (_isClosing)
 					{
 						this.Hide(); // Hide it into the background instead of destroying it!
-
-						AppConfig.Current.SettingsLeft = this.Left;
-						AppConfig.Current.SettingsTop = this.Top;
 					}
 				};
 
@@ -857,21 +835,7 @@ namespace SkyPeek
 
 		internal void HelpFile_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
 		{
-			try
-			{
-				string path = System.IO.Path.Combine(System.AppDomain.CurrentDomain.BaseDirectory, "SkyPeekReadme.html");
-				string devPath = System.IO.Path.GetFullPath(System.IO.Path.Combine(System.AppDomain.CurrentDomain.BaseDirectory, @"..\..\..\SkyPeekReadme.html"));
-
-				if (System.IO.File.Exists(path))
-				{
-					System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true });
-				}
-				else if (System.IO.File.Exists(devPath))
-				{
-					System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(devPath) { UseShellExecute = true });
-				}
-			}
-			catch { }
+			ReadmeLauncher.Open();
 		}
 		public void OpenSettingsWindow()
 		{
@@ -935,12 +899,6 @@ namespace SkyPeek
 
 			// 5. Ping the Windows Location API without blocking the UI thread
 			_ = CheckLocationAccessAsync();
-		}
-
-		private void Hyperlink_RequestNavigate(object sender, System.Windows.Navigation.RequestNavigateEventArgs e)
-		{
-			System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true });
-			e.Handled = true;
 		}
 
 		private async System.Threading.Tasks.Task CheckLocationAccessAsync()

@@ -493,7 +493,13 @@ namespace SkyPeek
 					AppConfig.Current.Country = newHome.Country;
 				}
 
-				AppConfig.Current.SavedLocations.Remove(loc);
+				lock (AppConfig.Current.ConfigLock)
+				{
+					AppConfig.Current.SavedLocations.Remove(loc);
+					AppConfig.Current.WeatherCache.TryRemove(loc.DisplayName, out _);
+					AppConfig.Current.PlayedAlerts.RemoveWhere(k => k.StartsWith($"{loc.DisplayName}_", StringComparison.OrdinalIgnoreCase));
+					AppConfig.Current.SeenBackgroundAlertIds.RemoveWhere(k => k.StartsWith($"{loc.DisplayName}_", StringComparison.OrdinalIgnoreCase));
+				}
 
 				SavedLocation? homeLoc = null;
 				if (isCurrentlyViewingDeleted)
@@ -826,12 +832,6 @@ namespace SkyPeek
 				RefreshSavedLocations();
 				AnimationHelper.TriggerToast(ToastNotification, ToastText, "Home location saved");
 			}
-			e.Handled = true;
-		}
-
-		private void EditLocations_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
-		{
-			ChangeTab("LocationManager");
 			e.Handled = true;
 		}
 

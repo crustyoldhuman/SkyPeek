@@ -40,10 +40,42 @@ namespace SkyPeek
 	[System.Runtime.Versioning.SupportedOSPlatform("windows10.0.19041.0")]
 	internal static class RadarProcessor
 	{
-		private static readonly HttpClient _httpClient = new();
+		private const string UserAgent = "SkyPeek/1.1.4 (+https://github.com/crustyoldhuman/SkyPeek)";
+		private static readonly HttpClient _httpClient = CreateHttpClient();
 		private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, BitmapSource> _mapTileCache = new();
 		private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, RadarFrame> _radarFrameCache = new();
 		private static string _cachedRadarCoordsKey = "";
+		private static readonly string _diskTileCacheDir = ResolveTileCacheDirectory();
+
+		private static HttpClient CreateHttpClient()
+		{
+			var client = new HttpClient();
+			client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", UserAgent);
+			return client;
+		}
+
+		private static string ResolveTileCacheDirectory()
+		{
+			try
+			{
+				string packagedPath = Path.Combine(Windows.Storage.ApplicationData.Current.LocalCacheFolder.Path, "TileCache");
+				Directory.CreateDirectory(packagedPath);
+				return packagedPath;
+			}
+			catch { }
+
+			try
+			{
+				string localAppData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SkyPeek", "TileCache");
+				Directory.CreateDirectory(localAppData);
+				return localAppData;
+			}
+			catch { }
+
+			string tempFallback = Path.Combine(Path.GetTempPath(), "SkyPeek", "TileCache");
+			try { Directory.CreateDirectory(tempFallback); } catch { }
+			return tempFallback;
+		}
 
 		private static WriteableBitmap DecodeAndFreeze(byte[] imageBytes)
 		{
@@ -67,12 +99,51 @@ namespace SkyPeek
 				return cachedTile;
 			}
 
+			string tileFilePath = Path.Combine(_diskTileCacheDir, $"{key}.png");
+			string expiryFilePath = Path.Combine(_diskTileCacheDir, $"{key}.exp");
+
 			try
 			{
-				using HttpRequestMessage request = new(HttpMethod.Get, $"https://a.tile.openstreetmap.org/{z}/{x}/{y}.png");
-				request.Headers.Add("User-Agent", "SkyPeek/1.0");
+				if (File.Exists(tileFilePath) && File.Exists(expiryFilePath))
+				{
+					string expiryText = await File.ReadAllTextAsync(expiryFilePath, token);
+					if (long.TryParse(expiryText, out long expiryTicks) && DateTime.UtcNow.Ticks < expiryTicks)
+					{
+						byte[] cachedBytes = await File.ReadAllBytesAsync(tileFilePath, token);
+						var decodedFromDisk = DecodeAndFreeze(cachedBytes);
+						if (_mapTileCache.Count > 36) _mapTileCache.Clear();
+						_mapTileCache[key] = decodedFromDisk;
+						return decodedFromDisk;
+					}
+				}
+			}
+			catch { }
+
+			try
+			{
+				using HttpRequestMessage request = new(HttpMethod.Get, $"https://tile.openstreetmap.org/{z}/{x}/{y}.png");
+				request.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
 				using HttpResponseMessage response = await _httpClient.SendAsync(request, token);
+				if (!response.IsSuccessStatusCode) return null;
+
 				byte[] mapBytes = await response.Content.ReadAsByteArrayAsync(token);
+
+				DateTime expiryUtc = DateTime.UtcNow.AddDays(7);
+				if (response.Headers.CacheControl?.MaxAge is TimeSpan maxAge && maxAge > TimeSpan.Zero)
+				{
+					expiryUtc = DateTime.UtcNow.Add(maxAge < TimeSpan.FromDays(7) ? TimeSpan.FromDays(7) : maxAge);
+				}
+				else if (response.Content.Headers.Expires is DateTimeOffset expiresHeader && expiresHeader.UtcDateTime > DateTime.UtcNow)
+				{
+					expiryUtc = expiresHeader.UtcDateTime;
+				}
+
+				try
+				{
+					await File.WriteAllBytesAsync(tileFilePath, mapBytes, token);
+					await File.WriteAllTextAsync(expiryFilePath, expiryUtc.Ticks.ToString(), token);
+				}
+				catch { }
 
 				var decoded = DecodeAndFreeze(mapBytes);
 				if (_mapTileCache.Count > 36) _mapTileCache.Clear();

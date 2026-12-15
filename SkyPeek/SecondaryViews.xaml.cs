@@ -94,7 +94,7 @@ namespace SkyPeek
 		{
 			if (sender is FrameworkElement { Tag: SkyPeek.WeatherAlert alert })
 			{
-				_alertVisibleSince.Remove(alert.Id);
+				_alertVisibleSince.Remove(alert.ScopedId);
 				AlertDismissed?.Invoke(this, alert.Id);
 			}
 			e.Handled = true;
@@ -114,12 +114,6 @@ namespace SkyPeek
 			ViewModel.DismissConnectionBlockedWarning();
 			e.Handled = true;
 		}
-
-
-		[System.Runtime.InteropServices.LibraryImport("user32.dll", EntryPoint = "GetCursorPos")]
-		[return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
-		private static partial bool GetCursorPosition(out POINT lpPoint);
-		public struct POINT { public int X; public int Y; }
 
 
 		private enum TaskbarPosition { Bottom, Top, Left, Right }
@@ -513,16 +507,20 @@ namespace SkyPeek
 						Rect viewport = new(0, 0, AlertScroller.ViewportWidth, AlertScroller.ViewportHeight);
 						if (viewport.IntersectsWith(bounds))
 						{
-							currentlyVisible.Add(alert.Id);
-							if (!_alertVisibleSince.TryGetValue(alert.Id, out DateTime visibleSince))
+							string seenKey = alert.ScopedId;
+							currentlyVisible.Add(seenKey);
+							if (!_alertVisibleSince.TryGetValue(seenKey, out DateTime visibleSince))
 							{
-								_alertVisibleSince[alert.Id] = DateTime.Now;
+								_alertVisibleSince[seenKey] = DateTime.Now;
 							}
 							else if ((DateTime.Now - visibleSince).TotalSeconds >= 0.5)
 							{
 								alert.IsNew = false;
-								AppConfig.Current.SeenBackgroundAlertIds.Add(alert.Id);
-								ViewModel.AlertState.NewAlertCount--;
+								lock (AppConfig.Current.ConfigLock)
+								{
+									AppConfig.Current.SeenBackgroundAlertIds.Add(seenKey);
+								}
+								ViewModel.AlertState.NewAlertCount = Math.Max(0, ViewModel.AlertState.NewAlertCount - 1);
 								if (ViewModel.AlertState.NewAlertCount <= 0)
 								{
 									ViewModel.AlertState.HasNewAlerts = false;
@@ -533,7 +531,7 @@ namespace SkyPeek
 									}
 								}
 								changed = true;
-								_alertVisibleSince.Remove(alert.Id);
+								_alertVisibleSince.Remove(seenKey);
 							}
 						}
 					}
@@ -553,9 +551,13 @@ namespace SkyPeek
 				Point elementPosition = transform.Transform(new Point(0, 0));
 				double targetOffset = AlertScroller.VerticalOffset + elementPosition.Y - 10;
 
+				string seenKey = alert.ScopedId;
 				alert.IsNew = false;
-				AppConfig.Current.SeenBackgroundAlertIds.Add(alert.Id);
-				ViewModel.AlertState.NewAlertCount--;
+				lock (AppConfig.Current.ConfigLock)
+				{
+					AppConfig.Current.SeenBackgroundAlertIds.Add(seenKey);
+				}
+				ViewModel.AlertState.NewAlertCount = Math.Max(0, ViewModel.AlertState.NewAlertCount - 1);
 
 				if (ViewModel.AlertState.NewAlertCount <= 0)
 				{
@@ -568,7 +570,7 @@ namespace SkyPeek
 				}
 
 				SettingsManager.Save();
-				_alertVisibleSince.Remove(alert.Id);
+				_alertVisibleSince.Remove(seenKey);
 
 				if (SmoothScrollBehavior.GetIsEnabled(AlertScroller)) AlertScroller.SmoothScrollTo(targetOffset);
 				else AlertScroller.ScrollToVerticalOffset(targetOffset);

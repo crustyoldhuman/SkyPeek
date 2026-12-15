@@ -518,7 +518,7 @@ namespace SkyPeek
 					e.Handled = true;
 					if (window.IntervalInput.Value < 15) window.IntervalInput.Value = 15;
 					window.IntervalInput.Tag = "Navigating";
-					window.IntervalInput.SetResourceReference(FrameworkElement.FocusVisualStyleProperty, "SettingsFocusVisual");
+					window.IntervalInput.SetResourceReference(FrameworkElement.FocusVisualStyleProperty, "GlobalFocusVisual");
 					window.IntervalInput.Focus();
 					window.Dispatcher.BeginInvoke(new Action(() => {
 						if (Keyboard.FocusedElement is TextBox tb) { tb.SelectionLength = 0; tb.CaretIndex = tb.Text.Length; tb.CaretBrush = Brushes.Transparent; }
@@ -804,7 +804,7 @@ namespace SkyPeek
 						e.Handled = true;
 						if (window.IntervalInput.Value < 15) window.IntervalInput.Value = 15;
 						window.IntervalInput.Tag = "Navigating";
-						window.IntervalInput.SetResourceReference(FrameworkElement.FocusVisualStyleProperty, "SettingsFocusVisual");
+						window.IntervalInput.SetResourceReference(FrameworkElement.FocusVisualStyleProperty, "GlobalFocusVisual");
 						window.IntervalInput.Focus();
 						window.Dispatcher.BeginInvoke(new Action(() => {
 							if (Keyboard.FocusedElement is TextBox tb) { tb.SelectionLength = 0; tb.CaretIndex = tb.Text.Length; tb.CaretBrush = Brushes.Transparent; }
@@ -828,7 +828,7 @@ namespace SkyPeek
 			{
 				e.Handled = true;
 				window.IntervalInput.Tag = "Navigating";
-				window.IntervalInput.SetResourceReference(FrameworkElement.FocusVisualStyleProperty, "SettingsFocusVisual");
+				window.IntervalInput.SetResourceReference(FrameworkElement.FocusVisualStyleProperty, "GlobalFocusVisual");
 				window.IntervalInput.Focus();
 				window.Dispatcher.BeginInvoke(new Action(() => {
 					if (Keyboard.FocusedElement is TextBox tb) { tb.SelectionLength = 0; tb.CaretIndex = tb.Text.Length; tb.CaretBrush = Brushes.Transparent; }
@@ -854,7 +854,7 @@ namespace SkyPeek
 			{
 				e.Handled = true;
 				window.IntervalInput.Tag = "Navigating";
-				window.IntervalInput.SetResourceReference(FrameworkElement.FocusVisualStyleProperty, "SettingsFocusVisual");
+				window.IntervalInput.SetResourceReference(FrameworkElement.FocusVisualStyleProperty, "GlobalFocusVisual");
 				window.IntervalInput.Focus();
 				window.Dispatcher.BeginInvoke(new Action(() => {
 					if (Keyboard.FocusedElement is TextBox tb) { tb.SelectionLength = 0; tb.CaretIndex = tb.Text.Length; tb.CaretBrush = Brushes.Transparent; }
@@ -990,19 +990,6 @@ namespace SkyPeek
 					window.HelpFile_MouseLeftButtonUp(window.HelpFileTextBlock, null!);
 				}
 			}
-		}
-
-		private static RichTextBox? FindRichTextBox(DependencyObject parent)
-		{
-			if (parent == null) return null;
-			for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
-			{
-				var child = VisualTreeHelper.GetChild(parent, i);
-				if (child is RichTextBox rtb) return rtb;
-				var found = FindRichTextBox(child);
-				if (found != null) return found;
-			}
-			return null;
 		}
 
 		public static void FocusListItem(ItemsControl list, int index)

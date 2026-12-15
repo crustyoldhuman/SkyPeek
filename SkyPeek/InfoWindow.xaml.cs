@@ -163,21 +163,6 @@ namespace SkyPeek
 			try
 			{
 				string targetUri = e.Uri.IsAbsoluteUri ? e.Uri.AbsoluteUri : e.Uri.OriginalString;
-
-				if (targetUri.Contains("SkyPeekReadMe.html", StringComparison.OrdinalIgnoreCase))
-				{
-					string localPath = System.IO.Path.Combine(System.AppDomain.CurrentDomain.BaseDirectory, "SkyPeekReadMe.html");
-					if (System.IO.File.Exists(localPath))
-					{
-						targetUri = localPath;
-					}
-					else
-					{
-						targetUri = "https://github.com/crustyoldhuman/SkyPeek/blob/main/SkyPeekReadMe.html";
-						ToastNotification.TriggerToast(ToastText, "File not found! Opening online version.", System.Windows.VerticalAlignment.Bottom, 40);
-					}
-				}
-
 				System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(targetUri) { UseShellExecute = true });
 			}
 			catch (Exception)

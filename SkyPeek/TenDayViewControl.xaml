@@ -388,6 +388,26 @@
 									</Grid>
 								</Border>
 							</StackPanel>
+							<DataTemplate.Triggers>
+								<DataTrigger Binding="{Binding ViewModel.ShowPrecipChance, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+									<DataTrigger.EnterActions>
+										<BeginStoryboard>
+											<Storyboard>
+												<DoubleAnimation Storyboard.TargetName="TenDayAgendaPrecipAmount" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.5"/>
+												<DoubleAnimation Storyboard.TargetName="TenDayAgendaPrecipChance" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.5"/>
+											</Storyboard>
+										</BeginStoryboard>
+									</DataTrigger.EnterActions>
+									<DataTrigger.ExitActions>
+										<BeginStoryboard>
+											<Storyboard>
+												<DoubleAnimation Storyboard.TargetName="TenDayAgendaPrecipAmount" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.5"/>
+												<DoubleAnimation Storyboard.TargetName="TenDayAgendaPrecipChance" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.5"/>
+											</Storyboard>
+										</BeginStoryboard>
+									</DataTrigger.ExitActions>
+								</DataTrigger>
+							</DataTemplate.Triggers>
 						</DataTemplate>
 					</ItemsControl.ItemTemplate>
 				</ItemsControl>

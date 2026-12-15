@@ -434,8 +434,8 @@ namespace SkyPeek
 			try
 			{
 				string url = string.IsNullOrEmpty(MainWindow.LatestUpdateVersion)
-					? "https://github.com/crustyoldhuman/SSVidPlayer/releases"
-					: $"https://github.com/crustyoldhuman/SSVidPlayer/releases/tag/v{MainWindow.LatestUpdateVersion}";
+					? "https://github.com/crustyoldhuman/SkyPeek/releases"
+					: $"https://github.com/crustyoldhuman/SkyPeek/releases/tag/v{MainWindow.LatestUpdateVersion}";
 
 				System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
 			}

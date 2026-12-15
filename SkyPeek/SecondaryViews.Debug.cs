@@ -136,6 +136,18 @@
 						var brush = new SolidColorBrush(alert.SeverityColor);
 						brush.Freeze();
 						activeLoc.AlertIconColor = brush;
+
+						lock (AppConfig.Current.ConfigLock)
+						{
+							if (AppConfig.Current.WeatherCache.TryGetValue(activeLoc.DisplayName, out var cachedLocData))
+							{
+								cachedLocData.AlertsData ??= [];
+								if (!cachedLocData.AlertsData.Exists(a => a.Id == alert.Id))
+								{
+									cachedLocData.AlertsData.Add(alert);
+								}
+							}
+						}
 					}
 
 					ViewModel.AlertState.RebuildGlobalAlerts(AppConfig.Current.SavedLocations, AppConfig.Current.WeatherCache);
@@ -166,8 +178,8 @@
 							loc.HasActiveAlert = false;
 						}
 
-						SettingsManager.Save();
-						mw.RefreshTrayIcon();
+					SettingsManager.Save();
+					mw.RefreshTrayIcon();
 
 					_ = MainWindow.SyncWindowsLocationAsync();
 
@@ -177,7 +189,7 @@
 						{
 							if (t.Result != null)
 							{
-								Application.Current.Dispatcher.Invoke(() => UpdateWeatherUI(t.Result, selectedLoc.City, AppConfig.Current.FlipWindArrow, true));
+								Application.Current.Dispatcher.Invoke(() => UpdateWeatherUI(t.Result, selectedLoc.DisplayName, AppConfig.Current.FlipWindArrow, true));
 							}
 							_ = mw.RefreshAllLocationsCacheAsync();
 						});
@@ -241,9 +253,9 @@
 				{
 					ToastNotification.TriggerToast(ToastText, "Data Syncing...");
 
-					if (Application.Current.MainWindow is MainWindow mw)
-					{
-						AppConfig.Current.WeatherCache?.Clear();
+				if (Application.Current.MainWindow is MainWindow mw)
+				{
+					AppConfig.Current.WeatherCache?.Clear();
 
 					_ = MainWindow.SyncWindowsLocationAsync();
 
@@ -253,7 +265,7 @@
 						{
 							if (t.Result != null)
 							{
-								Application.Current.Dispatcher.Invoke(() => UpdateWeatherUI(t.Result, selectedLoc.City, AppConfig.Current.FlipWindArrow, true));
+								Application.Current.Dispatcher.Invoke(() => UpdateWeatherUI(t.Result, selectedLoc.DisplayName, AppConfig.Current.FlipWindArrow, true));
 							}
 							_ = mw.RefreshAllLocationsCacheAsync();
 						});

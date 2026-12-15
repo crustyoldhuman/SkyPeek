@@ -31,6 +31,11 @@ namespace SkyPeek
 	[System.Runtime.Versioning.SupportedOSPlatform("windows10.0.19041.0")]
 	public static partial class WeatherService
 	{
+		private const string UserAgent = "SkyPeek/1.1.4 (+https://github.com/crustyoldhuman/SkyPeek)";
+		private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string City, string State, string Country)> _reverseGeoCache = new();
+		private static readonly System.Threading.SemaphoreSlim _nominatimThrottle = new(1, 1);
+		private static DateTime _lastNominatimRequestUtc = DateTime.MinValue;
+
 		private static readonly HttpClient _httpClient = new(new System.Net.Http.SocketsHttpHandler
 		{
 			PooledConnectionLifetime = System.TimeSpan.FromMinutes(5),
@@ -47,7 +52,7 @@ namespace SkyPeek
 				try
 				{
 					using HttpRequestMessage request = new(HttpMethod.Get, url);
-					request.Headers.TryAddWithoutValidation("User-Agent", "SkyPeekApp/1.0 (contact@skypeek.app)");
+					request.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
 					request.Headers.ConnectionClose = true;
 
 					var response = await _httpClient.SendAsync(request);
@@ -99,7 +104,7 @@ namespace SkyPeek
 			{
 				string url = $"https://geocoding-api.open-meteo.com/v1/search?name={Uri.EscapeDataString(query)}&count={count}&language=en&format=json";
 				using HttpRequestMessage request = new(HttpMethod.Get, url);
-				request.Headers.TryAddWithoutValidation("User-Agent", "SkyPeekApp/1.0 (contact@skypeek.app)");
+				request.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
 				using HttpResponseMessage response = await _httpClient.SendAsync(request);
 				if (!response.IsSuccessStatusCode) return [];
 
@@ -233,8 +238,25 @@ namespace SkyPeek
 
 		public static async Task<(string City, string State, string Country)?> GetReverseGeocodeAsync(string lat, string lon)
 		{
+			string cacheKey = double.TryParse(lat, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double dLat) &&
+							  double.TryParse(lon, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double dLon)
+				? $"{Math.Round(dLat, 3):F3},{Math.Round(dLon, 3):F3}"
+				: $"{lat},{lon}";
+
+			if (_reverseGeoCache.TryGetValue(cacheKey, out var cached)) return cached;
+
+			await _nominatimThrottle.WaitAsync();
 			try
 			{
+				if (_reverseGeoCache.TryGetValue(cacheKey, out cached)) return cached;
+
+				double elapsedMs = (DateTime.UtcNow - _lastNominatimRequestUtc).TotalMilliseconds;
+				if (elapsedMs < 1100)
+				{
+					await Task.Delay((int)(1100 - elapsedMs));
+				}
+				_lastNominatimRequestUtc = DateTime.UtcNow;
+
 				string geoUrl = $"https://nominatim.openstreetmap.org/reverse?format=json&lat={lat}&lon={lon}&zoom=10&addressdetails=1";
 				using HttpResponseMessage geoResponse = await GetWithRetryAsync(geoUrl);
 				if (!geoResponse.IsSuccessStatusCode)
@@ -274,12 +296,18 @@ namespace SkyPeek
 					return null;
 				}
 
-				return (city, state, country);
+				var result = (city, state, country);
+				_reverseGeoCache[cacheKey] = result;
+				return result;
 			}
 			catch (System.Exception ex)
 			{
 				App.LogCrash(ex, "WeatherService.GetReverseGeocodeAsync Failure");
 				return null;
+			}
+			finally
+			{
+				_nominatimThrottle.Release();
 			}
 		}
 
@@ -288,7 +316,7 @@ namespace SkyPeek
 			try
 			{
 				using HttpRequestMessage request = new(HttpMethod.Get, "https://api.open-meteo.com/v1/forecast?latitude=0&longitude=0&current=temperature_2m");
-				request.Headers.TryAddWithoutValidation("User-Agent", "SkyPeekApp/1.0 (contact@skypeek.app)");
+				request.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
 				using HttpResponseMessage response = await _httpClient.SendAsync(request);
 				return response.IsSuccessStatusCode;
 			}

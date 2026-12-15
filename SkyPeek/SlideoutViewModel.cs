@@ -63,7 +63,6 @@ namespace SkyPeek
 			{
 				_city = value;
 				OnPropertyChanged();
-				OnPropertyChanged(nameof(FormattedSummary)); // Keeps your unused property in sync, just in case!
 			}
 		}
 
@@ -71,7 +70,7 @@ namespace SkyPeek
 		public string SelectedLocationName
 		{
 			get => _selectedLocationName;
-			set { _selectedLocationName = value; OnPropertyChanged(); OnPropertyChanged(nameof(FormattedSummary)); }
+			set { _selectedLocationName = value; OnPropertyChanged(); }
 		}
 
 		public async System.Threading.Tasks.Task ProcessWeatherDataAsync(CachedWeatherData data, string displayCity, bool flipWindArrow, bool isOffline, bool isApiUnreachable, NetworkFailureType connectionFailureType = NetworkFailureType.None)
@@ -250,7 +249,28 @@ namespace SkyPeek
 					{
 						lock (AppConfig.Current.ConfigLock)
 						{
-							AppConfig.Current.WeatherCache[SelectedLocationName] = _currentWeather;
+							if (AppConfig.Current.WeatherCache.TryGetValue(SelectedLocationName, out var cached) && !ReferenceEquals(cached, _currentWeather))
+							{
+								cached.Temp = _currentWeather.Temp;
+								cached.FeelsLike = _currentWeather.FeelsLike;
+								cached.Status = _currentWeather.Status;
+								cached.WeatherCode = _currentWeather.WeatherCode;
+								cached.IconPath = _currentWeather.IconPath;
+								cached.IsDay = _currentWeather.IsDay;
+								cached.Humidity = _currentWeather.Humidity;
+								cached.Precip = _currentWeather.Precip;
+								cached.PrecipChance = _currentWeather.PrecipChance;
+								cached.WindSpeed = _currentWeather.WindSpeed;
+								cached.WindDir = _currentWeather.WindDir;
+								cached.WindDegrees = _currentWeather.WindDegrees;
+								cached.UvIndex = _currentWeather.UvIndex;
+								cached.UvRating = _currentWeather.UvRating;
+								cached.Aqi = _currentWeather.Aqi;
+								cached.AqiRating = _currentWeather.AqiRating;
+								cached.HourlyData = _currentWeather.HourlyData != null
+									? [.. _currentWeather.HourlyData.Select(h => { var c = new HourlyForecast(); c.CopyFrom(h); return c; })]
+									: [];
+							}
 						}
 						System.Windows.Application.Current.Dispatcher.Invoke(() =>
 						{
@@ -306,6 +326,19 @@ namespace SkyPeek
 						}
 						_currentWeather.DailyData = newList;
 						_currentWeather.NotifyPropertyChanged(nameof(CachedWeatherData.DailyData));
+					}
+
+					if (!string.IsNullOrEmpty(SelectedLocationName))
+					{
+						lock (AppConfig.Current.ConfigLock)
+						{
+							if (AppConfig.Current.WeatherCache.TryGetValue(SelectedLocationName, out var cached) && !ReferenceEquals(cached, _currentWeather))
+							{
+								cached.DailyData = _currentWeather.DailyData != null
+									? [.. _currentWeather.DailyData.Select(d => { var c = new DailyForecast(); c.CopyFrom(d); return c; })]
+									: [];
+							}
+						}
 					}
 
 					listsChanged = true;
@@ -371,7 +404,6 @@ namespace SkyPeek
 					OnPropertyChanged();
 				}
 
-				OnPropertyChanged(nameof(FormattedSummary));
 				OnPropertyChanged(nameof(OnboardingVisibility));
 			}
 		}
@@ -450,20 +482,6 @@ namespace SkyPeek
 			});
 
 			SecondaryPollutants = new System.Collections.ObjectModel.ObservableCollection<PollutantDisplayInfo>(secondary);
-		}
-
-		public string FormattedSummary
-		{
-			get
-			{
-				if (CurrentWeather == null || string.IsNullOrWhiteSpace(CurrentWeather.DailySummary)) return "";
-				string summary = CurrentWeather.DailySummary;
-				if (summary.Length > 0)
-				{
-					summary = char.ToLower(summary[0]) + summary[1..];
-				}
-				return $"For {City}, today will {summary}";
-			}
 		}
 
 		private double _windRotationAngle = 0;

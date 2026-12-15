@@ -111,7 +111,13 @@ namespace SkyPeek
 
 					if (Uri.TryCreate(match.Value, UriKind.Absolute, out Uri? uri))
 					{
-						var hyperlink = new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run(match.Value)) { NavigateUri = uri };
+						bool isMoreInfoLink = text.AsSpan(0, match.Index).TrimEnd().EndsWith("More info:", StringComparison.OrdinalIgnoreCase);
+						string linkDisplayText = isMoreInfoLink ? "Click here" : match.Value;
+						var hyperlink = new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run(linkDisplayText))
+						{
+							NavigateUri = uri,
+							ToolTip = uri.AbsoluteUri
+						};
 						hyperlink.RequestNavigate += (sender, args) =>
 						{
 							try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(args.Uri.AbsoluteUri) { UseShellExecute = true }); } catch { }
@@ -158,6 +164,10 @@ namespace SkyPeek
 		public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
 
 		public string Id { get; set; } = "";
+		[System.Text.Json.Serialization.JsonIgnore]
+		public string LocationKey { get; set; } = "";
+		[System.Text.Json.Serialization.JsonIgnore]
+		public string ScopedId => string.IsNullOrEmpty(LocationKey) ? Id : $"{LocationKey}_{Id}";
 		public string Event { get; set; } = "";
 		public string Sender { get; set; } = "";
 		public string Description { get; set; } = "";

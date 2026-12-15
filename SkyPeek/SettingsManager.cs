@@ -48,8 +48,6 @@ namespace SkyPeek
 		public double InfoWindowHeight { get; set; } = 420;
 		public double SettingsWindowWidth { get; set; } = 690;
 		public double SettingsWindowHeight { get; set; } = 490;
-		public double? SettingsLeft { get; set; }
-		public double? SettingsTop { get; set; }
 		public bool EnableWeatherAlerts { get; set; } = true;
 		public bool EnableAlertTone { get; set; } = true;
 		public double AlertVolume { get; set; } = 0.5;
@@ -235,8 +233,6 @@ namespace SkyPeek
 					InfoWindowHeight = AppConfig.Current.InfoWindowHeight,
 					SettingsWindowWidth = AppConfig.Current.SettingsWindowWidth,
 					SettingsWindowHeight = AppConfig.Current.SettingsWindowHeight,
-					SettingsLeft = AppConfig.Current.SettingsLeft,
-					SettingsTop = AppConfig.Current.SettingsTop,
 					EnableWeatherAlerts = AppConfig.Current.EnableWeatherAlerts,
 					EnableAlertTone = AppConfig.Current.EnableAlertTone,
 					AlertVolume = AppConfig.Current.AlertVolume,

@@ -70,21 +70,7 @@ namespace SkyPeek
 
 		public void OnboardingHyperlink_RequestNavigate(object sender, System.Windows.Navigation.RequestNavigateEventArgs e)
 		{
-			try
-			{
-				string path = System.IO.Path.Combine(System.AppDomain.CurrentDomain.BaseDirectory, "SkyPeekReadme.html");
-				string devPath = System.IO.Path.GetFullPath(System.IO.Path.Combine(System.AppDomain.CurrentDomain.BaseDirectory, @"..\..\..\SkyPeekReadme.html"));
-
-				if (System.IO.File.Exists(path))
-				{
-					System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true });
-				}
-				else if (System.IO.File.Exists(devPath))
-				{
-					System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(devPath) { UseShellExecute = true });
-				}
-			}
-			catch { }
+			ReadmeLauncher.Open();
 			e.Handled = true;
 		}
 

@@ -297,11 +297,6 @@ namespace SkyPeek
 			ChangeTab("Summary");
 		}
 
-		private void ResetTabsToDefault()
-		{
-			ApplyDefaultView(AppConfig.Current.DefaultView ?? "Current");
-		}
-
 		private void SummaryView_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
 		{
 			ChangeTab("Current");

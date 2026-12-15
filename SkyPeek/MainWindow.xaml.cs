@@ -17,7 +17,6 @@
  */
 
 using System.Diagnostics;
-using System.Diagnostics.Metrics;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -385,9 +384,9 @@ namespace SkyPeek
 							if (AppConfig.Current.EnableWeatherAlerts && alertFilterLevel > 0)
 							{
 								data.AlertsData = await AlertService.GetAlertsAsync(data.Latitude, data.Longitude, loc.City, loc.Country, [.. AppConfig.Current.DismissedAlerts], alertFilterLevel);
-								foreach (var alert in data.AlertsData)
+								lock (AppConfig.Current.ConfigLock)
 								{
-									lock (_alertLock)
+									foreach (var alert in data.AlertsData)
 									{
 										string playedKey = $"{loc.DisplayName}_{alert.Id}";
 										if (AppConfig.Current.PlayedAlerts.Add(playedKey))
@@ -416,7 +415,7 @@ namespace SkyPeek
 
 								if (hasNewAlert && AppConfig.Current.EnableAlertTone && loc.AlertFilterLevel > 0 && loc.PlayAlertTone)
 								{
-									_ = AudioService.PlayAlertToneAsync(AppConfig.Current.SelectedAlertTone, AppConfig.Current.AlertVolume, 1, () => _slideoutInstance?.ViewModel.AlertState.HasNewAlerts == true);
+									_ = AudioService.PlayAlertToneAsync(AppConfig.Current.SelectedAlertTone, AppConfig.Current.AlertVolume, 1);
 								}
 							}
 
@@ -675,8 +674,6 @@ namespace SkyPeek
 					await SyncWindowsLocationAsync();
 				}
 
-				var ipLoc = await WeatherService.GetIpLocationAsync();
-
 				SavedLocation? winLoc;
 				lock (AppConfig.Current.ConfigLock)
 				{
@@ -694,6 +691,12 @@ namespace SkyPeek
 					{
 						App.LogCrash(ex, "PerformInitialBootSequenceAsync WinLoc Validation Failure");
 					}
+				}
+
+				(string City, string State, string Country)? ipLoc = null;
+				if (!winLocValid)
+				{
+					ipLoc = await WeatherService.GetIpLocationAsync();
 				}
 
 				bool ipLocValid = false;
@@ -776,7 +779,6 @@ namespace SkyPeek
 
 		private readonly SecondaryViews? _slideoutInstance;
 		public static System.Collections.Generic.HashSet<string> PlayedAlerts => AppConfig.Current.PlayedAlerts;
-		private readonly System.Threading.Lock _alertLock = new();
 
 		public MainWindow()
 		{
@@ -866,7 +868,6 @@ namespace SkyPeek
 				lock (AppConfig.Current.ConfigLock)
 				{
 					AppConfig.Current.DismissedAlerts.Add(alertId);
-					AppConfig.Current.SeenBackgroundAlertIds.Add(alertId);
 
 					CurrentWeather?.AlertsData?.RemoveAll(a => a.Id == alertId);
 					_slideoutInstance.ViewModel.CurrentWeather?.AlertsData?.RemoveAll(a => a.Id == alertId);
@@ -874,7 +875,10 @@ namespace SkyPeek
 
 					foreach (var loc in AppConfig.Current.SavedLocations)
 					{
-						loc.ActiveAlertIds.Remove(alertId);
+						if (loc.ActiveAlertIds.Remove(alertId))
+						{
+							AppConfig.Current.SeenBackgroundAlertIds.Add($"{loc.DisplayName}_{alertId}");
+						}
 						if (loc.ActiveAlertIds.Count == 0)
 						{
 							loc.HasActiveAlert = false;
@@ -1365,14 +1369,6 @@ namespace SkyPeek
 			};
 		}
 
-		private void TrayIcon_TrayRightMouseDown(object _, RoutedEventArgs _1)
-		{
-			if (_trayMenuInstance?.IsVisible == true && _trayMenuInstance?.Opacity > 0.1)
-			{
-				_trayMenuInstance.SoftHide();
-			}
-		}
-
 		private async void TrayIcon_TrayRightMouseUp(object _, RoutedEventArgs _1)
 		{
 			if (System.Windows.Input.Keyboard.IsKeyDown(System.Windows.Input.Key.Enter) ||
@@ -1678,26 +1674,28 @@ namespace SkyPeek
 				}
 
 				bool hasNewAlert = false;
-				string locKey = activeLoc?.DisplayName ?? displayCity;
-				foreach (var alert in data.AlertsData)
+				bool canPlayForLocation = !isTemporary || activeLoc != null;
+				if (canPlayForLocation)
 				{
-					lock (_alertLock)
+					string locKey = activeLoc?.DisplayName ?? displayCity;
+					lock (AppConfig.Current.ConfigLock)
 					{
-						string playedKey = $"{locKey}_{alert.Id}";
-						if (AppConfig.Current.PlayedAlerts.Add(playedKey))
+						foreach (var alert in data.AlertsData)
 						{
-							hasNewAlert = true;
+							string playedKey = $"{locKey}_{alert.Id}";
+							if (AppConfig.Current.PlayedAlerts.Add(playedKey))
+							{
+								hasNewAlert = true;
+							}
 						}
 					}
+
+					if (hasNewAlert) SettingsManager.Save();
 				}
 
-				if (hasNewAlert) SettingsManager.Save();
-
-				bool playAlertSound = hasNewAlert && !isTemporary;
-
-				if (playAlertSound && AppConfig.Current.EnableAlertTone && activeLoc != null && activeLoc.PlayAlertTone)
+				if (hasNewAlert && AppConfig.Current.EnableAlertTone && activeLoc != null && activeLoc.AlertFilterLevel > 0 && activeLoc.PlayAlertTone)
 				{
-					_ = AudioService.PlayAlertToneAsync(AppConfig.Current.SelectedAlertTone, AppConfig.Current.AlertVolume, 1, () => _slideoutInstance?.ViewModel.AlertState.HasNewAlerts == true);
+					_ = AudioService.PlayAlertToneAsync(AppConfig.Current.SelectedAlertTone, AppConfig.Current.AlertVolume, 1);
 				}
 
 				Application.Current.Dispatcher.Invoke(() =>
