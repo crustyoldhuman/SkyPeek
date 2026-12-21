@@ -510,17 +510,21 @@ namespace SkyPeek
 
 		private void TrackAlertsRecursive(DependencyObject parent, System.Collections.Generic.HashSet<string> currentlyVisible, ref bool changed)
 		{
+			const double readTriggerRatio = 0.4;
+
 			for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
 			{
 				var child = VisualTreeHelper.GetChild(parent, i);
-				if (child is FrameworkElement element && element.Name == "ClearAlertButton" && element.Tag is SkyPeek.WeatherAlert alert && alert.IsNew)
+				if (child is FrameworkElement element && element.Name == "AlertItemContainer")
 				{
-					if (element.IsLoaded)
+					if (element.Tag is SkyPeek.WeatherAlert alert && alert.IsNew && element.IsLoaded && element.ActualHeight > 0 && AlertScroller.ViewportHeight > 0)
 					{
 						GeneralTransform transform = element.TransformToAncestor(AlertScroller);
 						Rect bounds = transform.TransformBounds(new(0, 0, element.ActualWidth, element.ActualHeight));
-						Rect viewport = new(0, 0, AlertScroller.ViewportWidth, AlertScroller.ViewportHeight);
-						if (viewport.IntersectsWith(bounds))
+						double triggerY = bounds.Top + (bounds.Height * readTriggerRatio);
+						bool isOnScreen = bounds.Bottom > 0 && bounds.Top < AlertScroller.ViewportHeight;
+
+						if (isOnScreen && triggerY <= AlertScroller.ViewportHeight)
 						{
 							string seenKey = alert.ScopedId;
 							currentlyVisible.Add(seenKey);
@@ -550,6 +554,7 @@ namespace SkyPeek
 							}
 						}
 					}
+					continue;
 				}
 				TrackAlertsRecursive(child, currentlyVisible, ref changed);
 			}
