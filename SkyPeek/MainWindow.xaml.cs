@@ -35,7 +35,6 @@ namespace SkyPeek
 		private NetworkFailureType _connectionFailureType = NetworkFailureType.None;
 		public static bool IsUpdateAvailable { get; internal set; } = false;
 		public static string LatestUpdateVersion { get; internal set; } = "";
-		public static bool HasSeenUpdateToast { get; set; } = false;
 		public CachedWeatherData? CurrentWeather { get; private set; }
 
 		private bool _isRefreshingCache = false;
@@ -365,6 +364,11 @@ namespace SkyPeek
 					}
 				}
 
+				System.Collections.Generic.List<string> locationsWithNewAlerts = [];
+				System.Collections.Generic.List<string> newAlertScopedIds = [];
+				bool allNewAlertsHaveExpiry = true;
+				DateTimeOffset? maxNewAlertExpiresUtc = null;
+
 				if (locationsToFetch.Count > 0)
 				{
 					var bulkResults = await WeatherService.GetWeatherBulkAsync(lats, lons, displayCities, AppConfig.Current.UseCelsius, AppConfig.Current.Use24HourClock, AppConfig.Current.FlipWindArrow, AppConfig.Current.UseKph, AppConfig.Current.UseCm);
@@ -388,14 +392,34 @@ namespace SkyPeek
 								{
 									foreach (var alert in data.AlertsData)
 									{
+										if (alert.IsExpired) continue;
 										string playedKey = $"{loc.DisplayName}_{alert.Id}";
 										if (AppConfig.Current.PlayedAlerts.Add(playedKey))
 										{
 											hasNewAlert = true;
+											newAlertScopedIds.Add(playedKey);
+											if (alert.ExpiresUtc.HasValue)
+											{
+												if (!maxNewAlertExpiresUtc.HasValue || alert.ExpiresUtc.Value > maxNewAlertExpiresUtc.Value)
+												{
+													maxNewAlertExpiresUtc = alert.ExpiresUtc.Value;
+												}
+											}
+											else
+											{
+												allNewAlertsHaveExpiry = false;
+											}
 										}
 									}
 								}
-								if (hasNewAlert) SettingsManager.Save();
+								if (hasNewAlert)
+								{
+									SettingsManager.Save();
+									if (!locationsWithNewAlerts.Contains(loc.DisplayName))
+									{
+										locationsWithNewAlerts.Add(loc.DisplayName);
+									}
+								}
 							}
 
 							lock (AppConfig.Current.ConfigLock)
@@ -440,6 +464,11 @@ namespace SkyPeek
 						_slideoutInstance?.ViewModel.AlertState.RebuildGlobalAlerts(AppConfig.Current.SavedLocations, AppConfig.Current.WeatherCache);
 					}
 				});
+
+				if (AppConfig.Current.EnableWeatherAlerts && AppConfig.Current.EnableSystemAlertNotifications && locationsWithNewAlerts.Count > 0)
+				{
+					ShowAlertNotification(locationsWithNewAlerts, newAlertScopedIds, allNewAlertsHaveExpiry ? maxNewAlertExpiresUtc : null);
+				}
 			}
 			catch (System.Exception ex)
 			{
@@ -567,16 +596,32 @@ namespace SkyPeek
 
 		private void LoadSettings()
 		{
-			if (!string.IsNullOrEmpty(AppConfig.Current.KnownUpdateVersion) && AppConfig.Current.KnownUpdateVersion != AppConfig.Current.LastDismissedUpdateVersion)
+			if (!AlertToastService.IsPackaged)
 			{
-				if (Version.TryParse(AppConfig.Current.KnownUpdateVersion, out Version? knownVer))
+				if (!string.IsNullOrEmpty(AppConfig.Current.KnownUpdateVersion) && AppConfig.Current.KnownUpdateVersion != AppConfig.Current.LastDismissedUpdateVersion)
 				{
-					var currentVersion = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
-					if (currentVersion != null && knownVer > currentVersion)
+					if (Version.TryParse(AppConfig.Current.KnownUpdateVersion, out Version? knownVer))
 					{
-						LatestUpdateVersion = AppConfig.Current.KnownUpdateVersion;
-						IsUpdateAvailable = true;
+						var currentVersion = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
+						if (currentVersion != null && knownVer > currentVersion)
+						{
+							LatestUpdateVersion = AppConfig.Current.KnownUpdateVersion;
+							IsUpdateAvailable = true;
+						}
+						else
+						{
+							AlertToastService.ClearUpdateToast();
+						}
 					}
+				}
+				else if (!string.IsNullOrEmpty(AppConfig.Current.KnownUpdateVersion))
+				{
+					AlertToastService.ClearUpdateToast();
+				}
+
+				if (!AppConfig.Current.EnableSystemAlertNotifications)
+				{
+					AlertToastService.ClearUpdateToast();
 				}
 			}
 
@@ -641,9 +686,6 @@ namespace SkyPeek
 				{
 					Application.Current.Dispatcher.Invoke(() =>
 					{
-						OperatingSystem os = Environment.OSVersion;
-						bool isWindows10 = os.Platform == PlatformID.Win32NT && os.Version.Major == 10 && os.Version.Build < 22000;
-
 						if (_slideoutInstance != null && !_slideoutInstance.IsOpen)
 						{
 							ToggleSlideout(fromHotkey: false);
@@ -652,17 +694,7 @@ namespace SkyPeek
 				});
 			}
 
-			bool isPackaged = false;
-			try
-			{
-				isPackaged = Windows.ApplicationModel.Package.Current != null;
-			}
-			catch
-			{
-				isPackaged = false;
-			}
-
-			if (!isPackaged)
+			if (!AlertToastService.IsPackaged)
 			{
 				_ = CheckForUpdatesAsync();
 			}
@@ -777,6 +809,9 @@ namespace SkyPeek
 		[System.Runtime.InteropServices.LibraryImport("user32.dll")]
 		private static partial short GetAsyncKeyState(int vKey);
 
+		private bool _hasActiveAlertNotification = false;
+		private readonly System.Collections.Generic.HashSet<string> _notifiedAlertScopedIds = [];
+
 		private readonly SecondaryViews? _slideoutInstance;
 		public static System.Collections.Generic.HashSet<string> PlayedAlerts => AppConfig.Current.PlayedAlerts;
 
@@ -818,6 +853,8 @@ namespace SkyPeek
 				});
 			};
 
+			AlertToastService.SetActivationHandler(HandleAlertToastActivated);
+
 			System.Net.NetworkInformation.NetworkChange.NetworkAvailabilityChanged += NetworkChange_NetworkAvailabilityChanged;
 			System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged += NetworkChange_NetworkAddressChanged;
 			_trayDebounceTimer.Interval = System.TimeSpan.FromMilliseconds(300);
@@ -828,6 +865,7 @@ namespace SkyPeek
 			};
 
 			_slideoutInstance = new SecondaryViews();
+			_slideoutInstance.ViewModel.AlertState.OnAlertsRebuilt += ReconcileAlertNotificationState;
 
 			_slideoutInstance.IsOpenChanged += async (s, isOpen) =>
 			{
@@ -865,39 +903,7 @@ namespace SkyPeek
 
 			_slideoutInstance.AlertDismissed += (s, alertId) =>
 			{
-				lock (AppConfig.Current.ConfigLock)
-				{
-					AppConfig.Current.DismissedAlerts.Add(alertId);
-
-					CurrentWeather?.AlertsData?.RemoveAll(a => a.Id == alertId);
-					_slideoutInstance.ViewModel.CurrentWeather?.AlertsData?.RemoveAll(a => a.Id == alertId);
-					foreach (var cached in AppConfig.Current.WeatherCache.Values) cached.AlertsData?.RemoveAll(a => a.Id == alertId);
-
-					foreach (var loc in AppConfig.Current.SavedLocations)
-					{
-						if (loc.ActiveAlertIds.Remove(alertId))
-						{
-							AppConfig.Current.SeenBackgroundAlertIds.Add($"{loc.DisplayName}_{alertId}");
-						}
-						if (loc.ActiveAlertIds.Count == 0)
-						{
-							loc.HasActiveAlert = false;
-						}
-					}
-				}
-
-				SettingsManager.Save();
-
-				Application.Current.Dispatcher.Invoke(() =>
-				{
-					lock (AppConfig.Current.ConfigLock)
-					{
-						_slideoutInstance.ViewModel.AlertState.RebuildGlobalAlerts(AppConfig.Current.SavedLocations, AppConfig.Current.WeatherCache);
-					}
-					_slideoutInstance.RefreshSavedLocations();
-				});
-
-				RefreshTrayIcon(debounced: true);
+				DismissAlertsByIds([alertId]);
 			};
 
 			LoadSettings();
@@ -1247,6 +1253,7 @@ namespace SkyPeek
 			Microsoft.Win32.SystemEvents.SessionSwitch -= SystemEvents_SessionSwitch;
 			_source?.RemoveHook(HwndHook);
 			NativeMethods.UnregisterHotKey(_windowHandle, HOTKEY_ID);
+			_currentTrayIcon?.Dispose();
 			TrayIcon?.Dispose();
 			base.OnClosed(e);
 		}
@@ -1674,6 +1681,9 @@ namespace SkyPeek
 				}
 
 				bool hasNewAlert = false;
+				System.Collections.Generic.List<string> newAlertScopedIds = [];
+				bool allNewAlertsHaveExpiry = true;
+				DateTimeOffset? maxNewAlertExpiresUtc = null;
 				bool canPlayForLocation = !isTemporary || activeLoc != null;
 				if (canPlayForLocation)
 				{
@@ -1682,10 +1692,23 @@ namespace SkyPeek
 					{
 						foreach (var alert in data.AlertsData)
 						{
+							if (alert.IsExpired) continue;
 							string playedKey = $"{locKey}_{alert.Id}";
 							if (AppConfig.Current.PlayedAlerts.Add(playedKey))
 							{
 								hasNewAlert = true;
+								newAlertScopedIds.Add(playedKey);
+								if (alert.ExpiresUtc.HasValue)
+								{
+									if (!maxNewAlertExpiresUtc.HasValue || alert.ExpiresUtc.Value > maxNewAlertExpiresUtc.Value)
+									{
+										maxNewAlertExpiresUtc = alert.ExpiresUtc.Value;
+									}
+								}
+								else
+								{
+									allNewAlertsHaveExpiry = false;
+								}
 							}
 						}
 					}
@@ -1696,6 +1719,11 @@ namespace SkyPeek
 				if (hasNewAlert && AppConfig.Current.EnableAlertTone && activeLoc != null && activeLoc.AlertFilterLevel > 0 && activeLoc.PlayAlertTone)
 				{
 					_ = AudioService.PlayAlertToneAsync(AppConfig.Current.SelectedAlertTone, AppConfig.Current.AlertVolume, 1);
+				}
+
+				if (hasNewAlert && AppConfig.Current.EnableWeatherAlerts && AppConfig.Current.EnableSystemAlertNotifications && activeLoc != null && activeLoc.AlertFilterLevel > 0)
+				{
+					ShowAlertNotification([activeLoc.DisplayName], newAlertScopedIds, allNewAlertsHaveExpiry ? maxNewAlertExpiresUtc : null);
 				}
 
 				Application.Current.Dispatcher.Invoke(() =>
@@ -1714,7 +1742,292 @@ namespace SkyPeek
 			}
 		}
 
-		public void OpenSlideoutToAlerts()
+		private static System.Drawing.Icon? CreateAppIcon(int iconWidth, int iconHeight)
+		{
+			System.Drawing.Bitmap? sourceBitmap = null;
+			try
+			{
+				var resourceInfo = Application.GetResourceStream(new Uri("pack://application:,,,/IconLogo.ico"));
+				if (resourceInfo != null)
+				{
+					using var stream = resourceInfo.Stream;
+					using var rawIcon = new System.Drawing.Icon(stream, 256, 256);
+					sourceBitmap = rawIcon.ToBitmap();
+				}
+			}
+			catch (Exception ex)
+			{
+				App.LogCrash(ex, "CreateAppIcon Resource Load Failure");
+			}
+
+			if (sourceBitmap == null)
+			{
+				try
+				{
+					if (!string.IsNullOrEmpty(Environment.ProcessPath))
+					{
+						using var assocIcon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath);
+						sourceBitmap = assocIcon?.ToBitmap();
+					}
+				}
+				catch { }
+			}
+
+			if (sourceBitmap == null) return null;
+
+			try
+			{
+				using (sourceBitmap)
+				using (var resized = new System.Drawing.Bitmap(iconWidth, iconHeight, System.Drawing.Imaging.PixelFormat.Format32bppArgb))
+				{
+					using (var g = System.Drawing.Graphics.FromImage(resized))
+					{
+						g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+						g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.HighQuality;
+						g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
+						g.CompositingQuality = System.Drawing.Drawing2D.CompositingQuality.HighQuality;
+						g.Clear(System.Drawing.Color.Transparent);
+						g.DrawImage(sourceBitmap, 0, 0, iconWidth, iconHeight);
+					}
+
+					using var pngStream = new System.IO.MemoryStream();
+					resized.Save(pngStream, System.Drawing.Imaging.ImageFormat.Png);
+					byte[] pngBytes = pngStream.ToArray();
+
+					using var icoStream = new System.IO.MemoryStream();
+					using (var writer = new System.IO.BinaryWriter(icoStream, System.Text.Encoding.UTF8, leaveOpen: true))
+					{
+						writer.Write((short)0);
+						writer.Write((short)1);
+						writer.Write((short)1);
+						writer.Write((byte)(iconWidth >= 256 ? 0 : iconWidth));
+						writer.Write((byte)(iconHeight >= 256 ? 0 : iconHeight));
+						writer.Write((byte)0);
+						writer.Write((byte)0);
+						writer.Write((short)1);
+						writer.Write((short)32);
+						writer.Write(pngBytes.Length);
+						writer.Write(22);
+						writer.Write(pngBytes);
+					}
+
+					icoStream.Position = 0;
+					return new System.Drawing.Icon(icoStream);
+				}
+			}
+			catch (Exception ex)
+			{
+				App.LogCrash(ex, "CreateAppIcon Resize Failure");
+				return null;
+			}
+		}
+
+		private void UpdateTrayIconToAppLogo()
+		{
+			try
+			{
+				System.Drawing.Icon? newIcon = CreateAppIcon(128, 128);
+				if (newIcon != null)
+				{
+					TrayIcon.Icon = newIcon;
+					_currentTrayIcon?.Dispose();
+					_currentTrayIcon = newIcon;
+					return;
+				}
+			}
+			catch { }
+
+			UpdateTrayIcon("--°", null);
+		}
+
+		public void ShowAlertNotification(System.Collections.Generic.IReadOnlyList<string> locationNames, System.Collections.Generic.IEnumerable<string> newAlertScopedIds, DateTimeOffset? expirationTimeUtc = null)
+		{
+			if (!AppConfig.Current.EnableWeatherAlerts || !AppConfig.Current.EnableSystemAlertNotifications || locationNames.Count == 0)
+				return;
+
+			string? singleLocation = locationNames.Count == 1 ? locationNames[0] : null;
+			string message = singleLocation != null
+				? $"{singleLocation} is under an active weather alert. Click here to peek the details."
+				: "New alerts for multiple locations. Click here to peek the details.";
+
+			_notifiedAlertScopedIds.Clear();
+			foreach (string scopedId in newAlertScopedIds)
+			{
+				if (!string.IsNullOrWhiteSpace(scopedId)) _notifiedAlertScopedIds.Add(scopedId);
+			}
+
+			_hasActiveAlertNotification = true;
+
+			AlertToastService.ShowAlertToast("Important Weather Information!", message, singleLocation, expirationTimeUtc);
+		}
+
+		public static void ShowUpdateNotification(string title, string message, string? version = null)
+		{
+			if (AlertToastService.IsPackaged || !AppConfig.Current.EnableSystemAlertNotifications) return;
+
+			AlertToastService.ShowUpdateToast(title, message, version ?? LatestUpdateVersion);
+		}
+
+		public static void OpenUpdateReleasePage(string? version = null)
+		{
+			if (AlertToastService.IsPackaged) return;
+
+			string targetVersion = !string.IsNullOrWhiteSpace(version) ? version : LatestUpdateVersion;
+			try
+			{
+				string url = string.IsNullOrWhiteSpace(targetVersion)
+					? "https://github.com/crustyoldhuman/SkyPeek/releases"
+					: $"https://github.com/crustyoldhuman/SkyPeek/releases/tag/{targetVersion}";
+
+				Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+			}
+			catch (Exception ex)
+			{
+				App.LogCrash(ex, "OpenUpdateReleasePage Failure");
+			}
+
+			AlertToastService.ClearUpdateToast();
+		}
+
+		public void DismissUpdateNotification(string? version = null)
+		{
+			if (AlertToastService.IsPackaged) return;
+
+			string targetVersion = !string.IsNullOrWhiteSpace(version) ? version : LatestUpdateVersion;
+			IsUpdateAvailable = false;
+
+			if (!string.IsNullOrWhiteSpace(targetVersion))
+			{
+				lock (AppConfig.Current.ConfigLock)
+				{
+					AppConfig.Current.LastDismissedUpdateVersion = targetVersion;
+				}
+				SettingsManager.Save();
+			}
+
+			AlertToastService.ClearUpdateToast();
+
+			Application.Current.Dispatcher.Invoke(() =>
+			{
+				_trayMenuInstance?.UpdateButton.Visibility = Visibility.Collapsed;
+			});
+		}
+
+		public void ClearAlertNotification()
+		{
+			_hasActiveAlertNotification = false;
+			_notifiedAlertScopedIds.Clear();
+			AlertToastService.ClearAlertToast();
+		}
+
+		private void ReconcileAlertNotificationState()
+		{
+			if (!_hasActiveAlertNotification) return;
+
+			if (!AppConfig.Current.EnableWeatherAlerts || !AppConfig.Current.EnableSystemAlertNotifications)
+			{
+				ClearAlertNotification();
+				return;
+			}
+
+			var activeAlerts = _slideoutInstance?.ViewModel.AlertState.CurrentAlerts;
+			if (activeAlerts == null || activeAlerts.Count == 0)
+			{
+				ClearAlertNotification();
+				return;
+			}
+
+			if (_notifiedAlertScopedIds.Count > 0 && !activeAlerts.Any(a => !a.IsExpired && _notifiedAlertScopedIds.Contains(a.ScopedId)))
+			{
+				ClearAlertNotification();
+			}
+		}
+
+		public void DismissAlertsByIds(System.Collections.Generic.IEnumerable<string> alertIds)
+		{
+			var idSet = new System.Collections.Generic.HashSet<string>(alertIds.Where(id => !string.IsNullOrWhiteSpace(id)));
+			if (idSet.Count == 0) return;
+
+			lock (AppConfig.Current.ConfigLock)
+			{
+				foreach (string alertId in idSet)
+				{
+					AppConfig.Current.DismissedAlerts.Add(alertId);
+				}
+
+				CurrentWeather?.AlertsData?.RemoveAll(a => idSet.Contains(a.Id));
+				_slideoutInstance?.ViewModel.CurrentWeather?.AlertsData?.RemoveAll(a => idSet.Contains(a.Id));
+				foreach (var cached in AppConfig.Current.WeatherCache.Values)
+				{
+					cached.AlertsData?.RemoveAll(a => idSet.Contains(a.Id));
+				}
+
+				foreach (var loc in AppConfig.Current.SavedLocations)
+				{
+					foreach (string alertId in idSet)
+					{
+						if (loc.ActiveAlertIds.Remove(alertId))
+						{
+							AppConfig.Current.SeenBackgroundAlertIds.Add($"{loc.DisplayName}_{alertId}");
+						}
+					}
+					if (loc.ActiveAlertIds.Count == 0)
+					{
+						loc.HasActiveAlert = false;
+					}
+				}
+			}
+
+			SettingsManager.Save();
+
+			Application.Current.Dispatcher.Invoke(() =>
+			{
+				lock (AppConfig.Current.ConfigLock)
+				{
+					_slideoutInstance?.ViewModel.AlertState.RebuildGlobalAlerts(AppConfig.Current.SavedLocations, AppConfig.Current.WeatherCache);
+				}
+				_slideoutInstance?.RefreshSavedLocations();
+			});
+
+			RefreshTrayIcon(debounced: true);
+		}
+
+		private void HandleAlertToastActivated(AlertToastService.ToastActivationAction action, string? target)
+		{
+			Application.Current.Dispatcher.InvokeAsync(async () =>
+			{
+				if (action == AlertToastService.ToastActivationAction.OpenUpdate)
+				{
+					OpenUpdateReleasePage(target);
+					return;
+				}
+
+				if (action != AlertToastService.ToastActivationAction.ViewAlerts)
+				{
+					return;
+				}
+
+				ClearAlertNotification();
+
+				if (_trayMenuInstance?.IsVisible == true && _trayMenuInstance?.Opacity > 0.1)
+				{
+					_trayMenuInstance.SoftHide(force: true);
+					await System.Threading.Tasks.Task.Delay(120);
+				}
+
+				if (_slideoutInstance != null && Math.Abs((DateTime.Now - _slideoutInstance.LastClosed).TotalMilliseconds) < 280)
+				{
+					await System.Threading.Tasks.Task.Delay(280);
+				}
+
+				if (_slideoutInstance != null && _slideoutInstance.ViewModel.AlertState.CurrentAlerts.Count > 0)
+				{
+					OpenSlideoutToAlerts(target, forceOpen: true);
+				}
+			});
+		}
+
+		public void OpenSlideoutToAlerts(string? targetLocation = null, bool forceOpen = false)
 		{
 			if (_slideoutInstance == null) return;
 
@@ -1723,10 +2036,24 @@ namespace SkyPeek
 			_slideoutInstance.Tab10Day.Tag = "Unselected";
 			_slideoutInstance.ViewModel.CurrentActiveView = "Alerts";
 
-			if (!_slideoutInstance.IsOpen && Math.Abs((DateTime.Now - _slideoutInstance.LastClosed).TotalMilliseconds) >= 250)
+			if (!_slideoutInstance.IsOpen)
 			{
-				_lastToggleTime = DateTime.Now;
-				_slideoutInstance.SlideIn(false);
+				if (forceOpen || Math.Abs((DateTime.Now - _slideoutInstance.LastClosed).TotalMilliseconds) >= 250)
+				{
+					_lastToggleTime = DateTime.Now;
+					_slideoutInstance.SlideIn(false);
+				}
+			}
+			else
+			{
+				_slideoutInstance.Activate();
+				var hwnd = new System.Windows.Interop.WindowInteropHelper(_slideoutInstance).Handle;
+				if (hwnd != IntPtr.Zero) NativeMethods.SetForegroundWindow(hwnd);
+			}
+
+			if (!string.IsNullOrEmpty(targetLocation))
+			{
+				_slideoutInstance.ScrollToAlertLocation(targetLocation);
 			}
 		}
 
@@ -1767,6 +2094,7 @@ namespace SkyPeek
 			}
 
 			SettingsManager.Save();
+			ClearAlertNotification();
 			RefreshTrayIcon(debounced: true);
 
 			Application.Current.Dispatcher.Invoke(() =>
@@ -1882,7 +2210,7 @@ namespace SkyPeek
 
 			if (_isBootLoading)
 			{
-				UpdateTrayIcon("--°", null);
+				UpdateTrayIconToAppLogo();
 				try { TrayIcon.ToolTipText = "Connecting to weather services..."; } catch { }
 				return;
 			}
@@ -1953,8 +2281,10 @@ namespace SkyPeek
 		private static string GithubVersionPattern => @"""tag_name"":\s*""v?([^""]+)""";
 		private static readonly System.Text.RegularExpressions.Regex _githubVersionRegex = new(GithubVersionPattern, System.Text.RegularExpressions.RegexOptions.Compiled);
 
-		private async System.Threading.Tasks.Task CheckForUpdatesAsync()
+		private static async System.Threading.Tasks.Task CheckForUpdatesAsync()
 		{
+			if (AlertToastService.IsPackaged) return;
+
 			try
 			{
 				using var client = new System.Net.Http.HttpClient();
@@ -1983,10 +2313,7 @@ namespace SkyPeek
 									SettingsManager.Save();
 								}
 
-								Application.Current.Dispatcher.Invoke(() =>
-								{
-									TrayIcon.ShowNotification("SkyPeek Update", "Update available! Right click the SkyPeek tray icon and select the Update option to get the new version.", H.NotifyIcon.Core.NotificationIcon.Info);
-								});
+								ShowUpdateNotification("SkyPeek Update Available", $"Version {LatestUpdateVersion} is now available on GitHub.", LatestUpdateVersion);
 							}
 						}
 					}

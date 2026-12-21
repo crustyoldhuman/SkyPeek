@@ -341,10 +341,11 @@ PreviewMouseWheel="SlideoutScaleSlider_PreviewMouseWheel"/>
 				</TabItem>
 				<TabItem Header="System" Cursor="Hand">
 					<StackPanel Style="{StaticResource AnimatedTabContentStyle}" Margin="10,0,0,0" Cursor="Arrow">
-						<TextBlock Text="System settings" FontSize="18" FontWeight="Medium" Foreground="{DynamicResource PrimaryTextBrush}" Margin="5,0,0,20"/>
-						<CheckBox x:Name="StartupCheckbox" Content="Start SkyPeek on system boot" Margin="15,0,0,6"/>
-						<CheckBox x:Name="WindowsLocationCheckbox" Content="Sync GPS from Windows to location list" Margin="15,0,0,6"/>
-						<StackPanel Orientation="Horizontal" Margin="25,15,0,10">
+								<TextBlock Text="System settings" FontSize="18" FontWeight="Medium" Foreground="{DynamicResource PrimaryTextBrush}" Margin="5,0,0,20"/>
+								<CheckBox x:Name="StartupCheckbox" Content="Start SkyPeek on system boot" Margin="15,0,0,6"/>
+								<CheckBox x:Name="EnableSystemAlertNotificationsCheckbox" Content="Enable system notifications for alerts" Margin="15,0,0,6" ToolTipService.ShowOnDisabled="True"/>
+								<CheckBox x:Name="WindowsLocationCheckbox" Content="Sync GPS from Windows to location list" Margin="15,0,0,6"/>
+								<StackPanel Orientation="Horizontal" Margin="25,15,0,10">
 							<TextBlock Text="Refresh interval (mins):" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center" FontWeight="Normal" Margin="0,0,15,0" ToolTip="15 minute minimum"/>
 							<ui:NumberBox x:Name="IntervalInput" Value="30" Minimum="15" ClearButtonEnabled="False" Width="125" VerticalAlignment="Center" TextChanged="IntervalInput_TextChanged" PreviewMouseDown="IntervalInput_PreviewMouseDown" FocusVisualStyle="{StaticResource GlobalFocusVisual}"/>
 						</StackPanel>

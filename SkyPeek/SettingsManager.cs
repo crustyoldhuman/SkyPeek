@@ -49,6 +49,7 @@ namespace SkyPeek
 		public double SettingsWindowWidth { get; set; } = 690;
 		public double SettingsWindowHeight { get; set; } = 490;
 		public bool EnableWeatherAlerts { get; set; } = true;
+		public bool EnableSystemAlertNotifications { get; set; } = true;
 		public bool EnableAlertTone { get; set; } = true;
 		public double AlertVolume { get; set; } = 0.5;
 		public string SelectedAlertTone { get; set; } = "alerttone.wav";
@@ -67,6 +68,7 @@ namespace SkyPeek
 		public bool HasCheckedOSAnimationSettings { get; set; } = false;
 		public string LastDismissedUpdateVersion { get; set; } = "";
 		public string KnownUpdateVersion { get; set; } = "";
+		public string LastUpdateToastDate { get; set; } = "";
 		public System.Collections.Generic.List<SavedLocation> SavedLocations { get; set; } = [];
 		public System.Collections.Generic.HashSet<string> DismissedAlerts { get; set; } = [];
 		public System.Collections.Generic.HashSet<string> SeenBackgroundAlertIds { get; set; } = [];
@@ -234,6 +236,7 @@ namespace SkyPeek
 					SettingsWindowWidth = AppConfig.Current.SettingsWindowWidth,
 					SettingsWindowHeight = AppConfig.Current.SettingsWindowHeight,
 					EnableWeatherAlerts = AppConfig.Current.EnableWeatherAlerts,
+					EnableSystemAlertNotifications = AppConfig.Current.EnableSystemAlertNotifications,
 					EnableAlertTone = AppConfig.Current.EnableAlertTone,
 					AlertVolume = AppConfig.Current.AlertVolume,
 					SelectedAlertTone = AppConfig.Current.SelectedAlertTone,
@@ -252,6 +255,7 @@ namespace SkyPeek
 					HasCheckedOSAnimationSettings = AppConfig.Current.HasCheckedOSAnimationSettings,
 					LastDismissedUpdateVersion = AppConfig.Current.LastDismissedUpdateVersion,
 					KnownUpdateVersion = AppConfig.Current.KnownUpdateVersion,
+					LastUpdateToastDate = AppConfig.Current.LastUpdateToastDate,
 					SavedLocations = [.. AppConfig.Current.SavedLocations],
 					DismissedAlerts = [.. AppConfig.Current.DismissedAlerts],
 					SeenBackgroundAlertIds = [.. AppConfig.Current.SeenBackgroundAlertIds],

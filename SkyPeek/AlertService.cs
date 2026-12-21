@@ -32,9 +32,10 @@ using System.Xml;
 
 namespace SkyPeek
 {
+	[System.Runtime.Versioning.SupportedOSPlatform("windows10.0.19041.0")]
 	public static partial class AlertService
 	{
-		private const string UserAgent = "SkyPeek/1.1.4 (+https://github.com/crustyoldhuman/SkyPeek)";
+		private static string UserAgent => App.UserAgent;
 		private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string City, string State, string Country)> _reverseGeoCache = new();
 		private static readonly System.Threading.SemaphoreSlim _nominatimThrottle = new(1, 1);
 		private static DateTime _lastNominatimRequestUtc = DateTime.MinValue;
@@ -42,11 +43,58 @@ namespace SkyPeek
 		private static readonly HttpClient _httpClient = new(new System.Net.Http.SocketsHttpHandler
 		{
 			PooledConnectionLifetime = System.TimeSpan.FromMinutes(5),
+			PooledConnectionIdleTimeout = System.TimeSpan.FromMinutes(1),
 			ConnectTimeout = System.TimeSpan.FromSeconds(10)
 		})
 		{
-			Timeout = System.TimeSpan.FromSeconds(15)
+			Timeout = Timeout.InfiniteTimeSpan
 		};
+
+		private static bool IsTransientStatusCode(System.Net.HttpStatusCode statusCode) =>
+			(int)statusCode >= 500 ||
+			statusCode == System.Net.HttpStatusCode.RequestTimeout ||
+			statusCode == System.Net.HttpStatusCode.TooManyRequests;
+
+		private static async Task<HttpResponseMessage> SendWithRetryAsync(
+			Func<HttpRequestMessage> requestFactory,
+			int maxAttempts = 3,
+			int attemptTimeoutSeconds = 20)
+		{
+			Exception? lastException = null;
+
+			for (int attempt = 1; attempt <= maxAttempts; attempt++)
+			{
+				using HttpRequestMessage request = requestFactory();
+				if (attempt > 1)
+				{
+					request.Headers.ConnectionClose = true;
+				}
+
+				using CancellationTokenSource attemptCts = new(TimeSpan.FromSeconds(attemptTimeoutSeconds));
+				try
+				{
+					HttpResponseMessage response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseContentRead, attemptCts.Token);
+					if (attempt < maxAttempts && IsTransientStatusCode(response.StatusCode))
+					{
+						response.Dispose();
+						await Task.Delay(TimeSpan.FromMilliseconds(500 * attempt * attempt));
+						continue;
+					}
+					return response;
+				}
+				catch (Exception ex) when (attempt < maxAttempts && (ex is TaskCanceledException || ex is HttpRequestException || ex is IOException || ex is SocketException))
+				{
+					lastException = ex;
+					await Task.Delay(TimeSpan.FromMilliseconds(500 * attempt * attempt));
+				}
+				catch (TaskCanceledException ex) when (attemptCts.IsCancellationRequested)
+				{
+					throw new TimeoutException($"Alert request to '{request.RequestUri}' timed out after {attemptTimeoutSeconds}s on attempt {attempt}/{maxAttempts}.", ex);
+				}
+			}
+
+			throw lastException ?? new TimeoutException($"Alert request failed after {maxAttempts} attempts.");
+		}
 
 		private static async Task<(string City, string State, string Country)?> GetReverseGeocodeAsync(string lat, string lon)
 		{
@@ -70,10 +118,12 @@ namespace SkyPeek
 				_lastNominatimRequestUtc = DateTime.UtcNow;
 
 				string geoUrl = $"https://nominatim.openstreetmap.org/reverse?format=json&lat={lat}&lon={lon}&zoom=10&addressdetails=1";
-				using HttpRequestMessage request = new(HttpMethod.Get, geoUrl);
-				request.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
-
-				using HttpResponseMessage geoResponse = await _httpClient.SendAsync(request);
+				using HttpResponseMessage geoResponse = await SendWithRetryAsync(() =>
+				{
+					HttpRequestMessage req = new(HttpMethod.Get, geoUrl);
+					req.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
+					return req;
+				}, maxAttempts: 2, attemptTimeoutSeconds: 15);
 				if (!geoResponse.IsSuccessStatusCode) return null;
 
 				string geoJson = await geoResponse.Content.ReadAsStringAsync();
@@ -467,11 +517,13 @@ namespace SkyPeek
 					return cached.Warnings;
 				}
 
-				using HttpRequestMessage atomRequest = new(HttpMethod.Get, atomUrl);
-				atomRequest.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
-				atomRequest.Headers.TryAddWithoutValidation("Accept", "application/atom+xml, application/xml, text/xml");
-
-				using HttpResponseMessage atomResponse = await _httpClient.SendAsync(atomRequest);
+				using HttpResponseMessage atomResponse = await SendWithRetryAsync(() =>
+				{
+					HttpRequestMessage req = new(HttpMethod.Get, atomUrl);
+					req.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
+					req.Headers.TryAddWithoutValidation("Accept", "application/atom+xml, application/xml, text/xml");
+					return req;
+				});
 				if (!atomResponse.IsSuccessStatusCode)
 				{
 					System.Diagnostics.Debug.WriteLine($"[UK ALERTS] MeteoAlarm Atom HTTP Status: {atomResponse.StatusCode}");
@@ -535,11 +587,13 @@ namespace SkyPeek
 				{
 					try
 					{
-						using HttpRequestMessage capRequest = new(HttpMethod.Get, capUrl);
-						capRequest.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
-						capRequest.Headers.TryAddWithoutValidation("Accept", "application/cap+xml, application/xml, text/xml");
-
-						using HttpResponseMessage capResponse = await _httpClient.SendAsync(capRequest);
+						using HttpResponseMessage capResponse = await SendWithRetryAsync(() =>
+						{
+							HttpRequestMessage req = new(HttpMethod.Get, capUrl);
+							req.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
+							req.Headers.TryAddWithoutValidation("Accept", "application/cap+xml, application/xml, text/xml");
+							return req;
+						}, maxAttempts: 2, attemptTimeoutSeconds: 15);
 						if (!capResponse.IsSuccessStatusCode)
 						{
 							capFetchFailures++;
@@ -590,11 +644,14 @@ namespace SkyPeek
 
 			try
 			{
-				using HttpRequestMessage request = new(HttpMethod.Get, GetUkRssUrl());
-				request.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
-				request.Headers.TryAddWithoutValidation("Accept", "application/rss+xml, application/xml, text/xml");
-
-				using HttpResponseMessage response = await _httpClient.SendAsync(request);
+				string ukRssUrl = GetUkRssUrl();
+				using HttpResponseMessage response = await SendWithRetryAsync(() =>
+				{
+					HttpRequestMessage req = new(HttpMethod.Get, ukRssUrl);
+					req.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
+					req.Headers.TryAddWithoutValidation("Accept", "application/rss+xml, application/xml, text/xml");
+					return req;
+				});
 				if (!response.IsSuccessStatusCode) return alerts;
 
 				byte[] xmlBytes = await response.Content.ReadAsByteArrayAsync();
@@ -646,6 +703,9 @@ namespace SkyPeek
 						}
 					}
 
+					DateTimeOffset? expiresUtc = TryParseExpirationUtc(expiresTime);
+					if (expiresUtc.HasValue && expiresUtc.Value <= DateTimeOffset.UtcNow) continue;
+
 					alerts.Add(new WeatherAlert
 					{
 						Id = alertId,
@@ -653,7 +713,8 @@ namespace SkyPeek
 						Sender = "Met Office",
 						Description = formattedDesc + (string.IsNullOrWhiteSpace(link) ? "" : $"\n\nMore info: {link}") + $"\n\nExpires: {expiresTime}",
 						SeverityColor = GetColorForSeverity(severity, payloadColor),
-						SeverityLevel = GetSeverityLevel(severity)
+						SeverityLevel = GetSeverityLevel(severity),
+						ExpiresUtc = expiresUtc
 					});
 				}
 			}
@@ -683,7 +744,7 @@ namespace SkyPeek
 
 			foreach (UkRawWarning w in capWarnings)
 			{
-				if (w.ExpiresUtc.HasValue && w.ExpiresUtc.Value < nowUtc) continue;
+				if (w.ExpiresUtc.HasValue && w.ExpiresUtc.Value <= nowUtc) continue;
 				if (GetSeverityLevel(w.Severity) < alertFilterLevel) continue;
 
 				bool hasGeometry = w.Polygons.Count > 0 || w.Circles.Count > 0;
@@ -729,7 +790,8 @@ namespace SkyPeek
 					Sender = "Met Office",
 					Description = _threeOrMoreNewlinesRegex.Replace(descBuilder.ToString().Trim(), "\n\n"),
 					SeverityColor = GetColorForSeverity(w.Severity, null),
-					SeverityLevel = GetSeverityLevel(w.Severity)
+					SeverityLevel = GetSeverityLevel(w.Severity),
+					ExpiresUtc = w.ExpiresUtc
 				});
 			}
 
@@ -741,11 +803,13 @@ namespace SkyPeek
 		{
 			List<WeatherAlert> alerts = [];
 			string alertsUrl = $"https://api.weather.gov/alerts/active?point={Math.Round(lat, 4).ToString(System.Globalization.CultureInfo.InvariantCulture)},{Math.Round(lon, 4).ToString(System.Globalization.CultureInfo.InvariantCulture)}";
-			using HttpRequestMessage request = new(HttpMethod.Get, alertsUrl);
-			request.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
-			request.Headers.TryAddWithoutValidation("Accept", "application/geo+json");
-
-			using HttpResponseMessage response = await _httpClient.SendAsync(request);
+			using HttpResponseMessage response = await SendWithRetryAsync(() =>
+			{
+				HttpRequestMessage req = new(HttpMethod.Get, alertsUrl);
+				req.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
+				req.Headers.TryAddWithoutValidation("Accept", "application/geo+json");
+				return req;
+			});
 			if (!response.IsSuccessStatusCode) return alerts;
 
 			string json = await response.Content.ReadAsStringAsync();
@@ -757,6 +821,9 @@ namespace SkyPeek
 					if (!feature.TryGetProperty("properties", out JsonElement props)) continue;
 					string evName = props.TryGetProperty("event", out JsonElement evProp) && evProp.ValueKind == JsonValueKind.String ? evProp.GetString() ?? "Unknown" : "Unknown";
 					string expiresTime = props.TryGetProperty("expires", out JsonElement expProp) && expProp.ValueKind == JsonValueKind.String ? expProp.GetString() ?? "NoExp" : "NoExp";
+					DateTimeOffset? expiresUtc = TryParseExpirationUtc(expiresTime);
+					if (expiresUtc.HasValue && expiresUtc.Value <= DateTimeOffset.UtcNow) continue;
+
 					string alertId = $"NWS_{evName}_{expiresTime}".Replace(" ", "_");
 
 					if ((dismissedAlerts != null && dismissedAlerts.Contains(alertId)) || alerts.Any(a => a.Id == alertId)) continue;
@@ -780,7 +847,8 @@ namespace SkyPeek
 						Sender = props.TryGetProperty("senderName", out JsonElement senderProp) && senderProp.ValueKind == JsonValueKind.String ? senderProp.GetString() ?? "National Weather Service" : "National Weather Service",
 						Description = FormatAlertDescription(props.TryGetProperty("description", out JsonElement descProp) && descProp.ValueKind != JsonValueKind.Null ? descProp.GetString() : null) + $" Expires: {FormatExpirationDate(expiresTime)}",
 						SeverityColor = GetColorForSeverity(severity, payloadColor),
-						SeverityLevel = GetSeverityLevel(severity)
+						SeverityLevel = GetSeverityLevel(severity),
+						ExpiresUtc = expiresUtc
 					});
 				}
 			}
@@ -823,20 +891,100 @@ namespace SkyPeek
 
 		private sealed class BomFtpClient : IDisposable
 		{
-			private readonly TcpClient _controlClient = new();
+			private TcpClient? _controlClient;
 			private NetworkStream? _controlStream;
 			private StreamReader? _reader;
 			private StreamWriter? _writer;
+			private string _directory = BomFtpDirectory;
 			private bool _disposed;
 
-			public async Task ConnectAndOpenDirectoryAsync(string directory)
+			private static bool IsTransientFtpException(Exception ex) =>
+				ex is OperationCanceledException ||
+				ex is TimeoutException ||
+				ex is SocketException ||
+				(ex is IOException && ex is not InvalidDataException);
+
+			public async Task ConnectAndOpenDirectoryAsync(string directory, int maxAttempts = 3)
 			{
-				using (CancellationTokenSource connectCts = new(TimeSpan.FromSeconds(10)))
+				_directory = directory;
+				ResetConnection();
+				await ExecuteWithRetryAsync(() => Task.FromResult(true), maxAttempts);
+			}
+
+			public Task<byte[]?> DownloadBytesAsync(string remoteFileName, int maxAttempts = 2) =>
+				ExecuteWithRetryAsync(() => TransferDataOnceAsync($"RETR {remoteFileName}"), maxAttempts);
+
+			public Task<List<string>> ListFilesAsync(string? pattern = null, int maxAttempts = 3) =>
+				ExecuteWithRetryAsync<List<string>>(async () =>
 				{
-					await _controlClient.ConnectAsync(BomFtpHost, BomFtpPort, connectCts.Token);
+					string command = string.IsNullOrWhiteSpace(pattern) ? "NLST" : $"NLST {pattern}";
+					byte[]? bytes = await TransferDataOnceAsync(command);
+					if (bytes == null || bytes.Length == 0) return [];
+
+					string listing = Encoding.ASCII.GetString(bytes);
+					List<string> files = [];
+					foreach (string rawLine in listing.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+					{
+						string trimmed = rawLine.Trim();
+						if (trimmed.Length == 0) continue;
+						int lastSlash = trimmed.LastIndexOf('/');
+						files.Add(lastSlash >= 0 ? trimmed[(lastSlash + 1)..] : trimmed);
+					}
+					return files;
+				}, maxAttempts);
+
+			private async Task<T> ExecuteWithRetryAsync<T>(Func<Task<T>> operation, int maxAttempts)
+			{
+				ObjectDisposedException.ThrowIf(_disposed, this);
+				Exception? lastException = null;
+
+				for (int attempt = 1; attempt <= maxAttempts; attempt++)
+				{
+					try
+					{
+						if (_controlClient == null || !_controlClient.Connected || _writer == null || _reader == null)
+						{
+							await ConnectOnceAsync(_directory);
+						}
+
+						return await operation();
+					}
+					catch (Exception ex) when (IsTransientFtpException(ex))
+					{
+						lastException = ex;
+						ResetConnection();
+
+						if (attempt < maxAttempts)
+						{
+							await Task.Delay(TimeSpan.FromMilliseconds(500 * attempt * attempt));
+							continue;
+						}
+
+						throw;
+					}
 				}
 
-				_controlStream = _controlClient.GetStream();
+				throw lastException ?? new TimeoutException($"FTP operation failed after {maxAttempts} attempts.");
+			}
+
+			private async Task ConnectOnceAsync(string directory)
+			{
+				TcpClient controlClient = new();
+				_controlClient = controlClient;
+
+				using (CancellationTokenSource connectCts = new(TimeSpan.FromSeconds(10)))
+				{
+					try
+					{
+						await controlClient.ConnectAsync(BomFtpHost, BomFtpPort, connectCts.Token);
+					}
+					catch (OperationCanceledException ex) when (connectCts.IsCancellationRequested)
+					{
+						throw new TimeoutException($"FTP connect to '{BomFtpHost}:{BomFtpPort}' timed out after 10s.", ex);
+					}
+				}
+
+				_controlStream = controlClient.GetStream();
 				_reader = new StreamReader(_controlStream, Encoding.ASCII, detectEncodingFromByteOrderMarks: false, bufferSize: 1024, leaveOpen: true);
 				_writer = new StreamWriter(_controlStream, Encoding.ASCII, bufferSize: 1024, leaveOpen: true) { NewLine = "\r\n" };
 
@@ -861,27 +1009,7 @@ namespace SkyPeek
 				if (cwdCode != 250) throw new IOException($"FTP CWD failed ({cwdCode}): {cwdMsg}");
 			}
 
-			public Task<byte[]?> DownloadBytesAsync(string remoteFileName) => TransferDataAsync($"RETR {remoteFileName}");
-
-			public async Task<List<string>> ListFilesAsync(string? pattern = null)
-			{
-				string command = string.IsNullOrWhiteSpace(pattern) ? "NLST" : $"NLST {pattern}";
-				byte[]? bytes = await TransferDataAsync(command);
-				if (bytes == null || bytes.Length == 0) return [];
-
-				string listing = Encoding.ASCII.GetString(bytes);
-				List<string> files = [];
-				foreach (string rawLine in listing.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
-				{
-					string trimmed = rawLine.Trim();
-					if (trimmed.Length == 0) continue;
-					int lastSlash = trimmed.LastIndexOf('/');
-					files.Add(lastSlash >= 0 ? trimmed[(lastSlash + 1)..] : trimmed);
-				}
-				return files;
-			}
-
-			private async Task<byte[]?> TransferDataAsync(string command)
+			private async Task<byte[]?> TransferDataOnceAsync(string command)
 			{
 				var (pasvCode, pasvMsg) = await SendCommandAsync("PASV");
 				if (pasvCode != 227) throw new IOException($"FTP PASV failed ({pasvCode}): {pasvMsg}");
@@ -890,12 +1018,23 @@ namespace SkyPeek
 				using TcpClient dataClient = new();
 				using (CancellationTokenSource connectCts = new(TimeSpan.FromSeconds(10)))
 				{
-					await dataClient.ConnectAsync(dataIp, dataPort, connectCts.Token);
+					try
+					{
+						await dataClient.ConnectAsync(dataIp, dataPort, connectCts.Token);
+					}
+					catch (OperationCanceledException ex) when (connectCts.IsCancellationRequested)
+					{
+						throw new TimeoutException($"FTP data connect for '{command}' to '{dataIp}:{dataPort}' timed out after 10s.", ex);
+					}
 				}
 
 				var (cmdCode, cmdMsg) = await SendCommandAsync(command);
 				if (cmdCode != 125 && cmdCode != 150)
 				{
+					if (cmdCode >= 400 && cmdCode < 500)
+					{
+						throw new IOException($"FTP transient error for '{command}' ({cmdCode}): {cmdMsg}");
+					}
 					System.Diagnostics.Debug.WriteLine($"[AU ALERTS] FTP '{command}' returned {cmdCode}: {cmdMsg}");
 					return null;
 				}
@@ -903,15 +1042,22 @@ namespace SkyPeek
 				byte[] data;
 				using (NetworkStream dataStream = dataClient.GetStream())
 				using (MemoryStream ms = new())
-				using (CancellationTokenSource readCts = new(TimeSpan.FromSeconds(15)))
+				using (CancellationTokenSource readCts = new(TimeSpan.FromSeconds(20)))
 				{
 					byte[] buffer = new byte[8192];
 					const int maxBytes = 8 * 1024 * 1024;
-					int read;
-					while ((read = await dataStream.ReadAsync(buffer, readCts.Token)) > 0)
+					try
 					{
-						if (ms.Length + read > maxBytes) throw new IOException($"FTP transfer '{command}' exceeded size limit.");
-						ms.Write(buffer, 0, read);
+						int read;
+						while ((read = await dataStream.ReadAsync(buffer, readCts.Token)) > 0)
+						{
+							if (ms.Length + read > maxBytes) throw new InvalidDataException($"FTP transfer '{command}' exceeded size limit.");
+							ms.Write(buffer, 0, read);
+						}
+					}
+					catch (OperationCanceledException ex) when (readCts.IsCancellationRequested)
+					{
+						throw new TimeoutException($"FTP transfer '{command}' timed out after 20s.", ex);
 					}
 					data = ms.ToArray();
 				}
@@ -941,7 +1087,7 @@ namespace SkyPeek
 
 				bool isUnroutable = h1 == 0 || h1 == 10 || h1 == 127 || (h1 == 172 && h2 >= 16 && h2 <= 31) || (h1 == 192 && h2 == 168);
 				string ip = isUnroutable
-					? ((System.Net.IPEndPoint?)_controlClient.Client.RemoteEndPoint)?.Address.ToString() ?? BomFtpHost
+					? ((System.Net.IPEndPoint?)_controlClient?.Client.RemoteEndPoint)?.Address.ToString() ?? BomFtpHost
 					: $"{h1}.{h2}.{h3}.{h4}";
 
 				return (ip, port);
@@ -951,8 +1097,15 @@ namespace SkyPeek
 			{
 				if (_writer == null) throw new InvalidOperationException("FTP client is not connected.");
 				using CancellationTokenSource cts = new(TimeSpan.FromSeconds(15));
-				await _writer.WriteLineAsync(command.AsMemory(), cts.Token);
-				await _writer.FlushAsync(cts.Token);
+				try
+				{
+					await _writer.WriteLineAsync(command.AsMemory(), cts.Token);
+					await _writer.FlushAsync(cts.Token);
+				}
+				catch (OperationCanceledException ex) when (cts.IsCancellationRequested)
+				{
+					throw new TimeoutException($"FTP command '{command}' timed out after 15s.", ex);
+				}
 				return await ReadResponseAsync();
 			}
 
@@ -960,7 +1113,15 @@ namespace SkyPeek
 			{
 				if (_reader == null) throw new InvalidOperationException("FTP client is not connected.");
 				using CancellationTokenSource cts = new(TimeSpan.FromSeconds(15));
-				string? firstLine = await _reader.ReadLineAsync(cts.Token);
+				string? firstLine;
+				try
+				{
+					firstLine = await _reader.ReadLineAsync(cts.Token);
+				}
+				catch (OperationCanceledException ex) when (cts.IsCancellationRequested)
+				{
+					throw new TimeoutException("FTP response read timed out after 15s.", ex);
+				}
 				if (string.IsNullOrEmpty(firstLine) || firstLine.Length < 3 ||
 					!int.TryParse(firstLine.AsSpan(0, 3), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int code))
 				{
@@ -973,7 +1134,16 @@ namespace SkyPeek
 					string endPrefix = firstLine[..3] + " ";
 					while (true)
 					{
-						string line = await _reader.ReadLineAsync(cts.Token) ?? throw new IOException("Unexpected EOF during multi-line FTP response.");
+						string? line;
+						try
+						{
+							line = await _reader.ReadLineAsync(cts.Token);
+						}
+						catch (OperationCanceledException ex) when (cts.IsCancellationRequested)
+						{
+							throw new TimeoutException("Multi-line FTP response read timed out after 15s.", ex);
+						}
+						if (line == null) throw new IOException("Unexpected EOF during multi-line FTP response.");
 						sb.Append('\n').Append(line);
 						if (line.StartsWith(endPrefix, StringComparison.Ordinal)) break;
 					}
@@ -982,13 +1152,25 @@ namespace SkyPeek
 				return (code, sb.ToString());
 			}
 
+			private void ResetConnection()
+			{
+				try { _writer?.Dispose(); } catch { }
+				try { _reader?.Dispose(); } catch { }
+				try { _controlStream?.Dispose(); } catch { }
+				try { _controlClient?.Dispose(); } catch { }
+				_writer = null;
+				_reader = null;
+				_controlStream = null;
+				_controlClient = null;
+			}
+
 			public void Dispose()
 			{
 				if (_disposed) return;
 				_disposed = true;
 				try
 				{
-					if (_controlClient.Connected && _writer != null)
+					if (_controlClient != null && _controlClient.Connected && _writer != null)
 					{
 						_controlClient.SendTimeout = 1000;
 						_writer.WriteLine("QUIT");
@@ -996,10 +1178,7 @@ namespace SkyPeek
 					}
 				}
 				catch { }
-				try { _writer?.Dispose(); } catch { }
-				try { _reader?.Dispose(); } catch { }
-				try { _controlStream?.Dispose(); } catch { }
-				try { _controlClient.Dispose(); } catch { }
+				ResetConnection();
 			}
 		}
 
@@ -1444,6 +1623,9 @@ namespace SkyPeek
 
 				System.Diagnostics.Debug.WriteLine($"[AU ALERTS] FTP listed {capFiles.Count} CAP files for prefix '{statePrefix}'.");
 
+				int capFetchFailures = 0;
+				Exception? lastCapException = null;
+
 				foreach (string capFile in capFiles)
 				{
 					try
@@ -1521,8 +1703,16 @@ namespace SkyPeek
 					}
 					catch (Exception ex)
 					{
+						capFetchFailures++;
+						lastCapException = ex;
 						System.Diagnostics.Debug.WriteLine($"[AU ALERTS] CAP parse failure ({capFile}): {ex.Message}");
 					}
+				}
+
+				if (capFiles.Count > 0 && capFetchFailures == capFiles.Count)
+				{
+					App.LogCrash(lastCapException ?? new IOException($"All {capFiles.Count} BoM CAP downloads failed for prefix '{statePrefix}'."), $"AlertService.GetOrFetchBomStateWarningsAsync Failure ({statePrefix})");
+					return [];
 				}
 
 				System.Diagnostics.Debug.WriteLine($"[AU ALERTS] Parsed {fetched.Count} active warning blocks for prefix '{statePrefix}'.");
@@ -1596,7 +1786,7 @@ namespace SkyPeek
 
 			foreach (BomRawWarning w in stateWarnings)
 			{
-				if (w.ExpiresUtc.HasValue && w.ExpiresUtc.Value < nowUtc) continue;
+				if (w.ExpiresUtc.HasValue && w.ExpiresUtc.Value <= nowUtc) continue;
 				if (GetSeverityLevel(w.Severity) < alertFilterLevel) continue;
 
 				bool hasGeometry = w.Polygons.Count > 0 || w.Circles.Count > 0;
@@ -1647,7 +1837,8 @@ namespace SkyPeek
 					Sender = "Bureau of Meteorology",
 					Description = w.RegionText + FormatAlertDescription(w.Description) + (string.IsNullOrWhiteSpace(w.Link) ? "" : $"\n\nMore info: {w.Link}") + $"\n\nExpires: {w.ExpiresDisplay}",
 					SeverityColor = GetColorForSeverity(w.Severity, w.PayloadColor),
-					SeverityLevel = GetSeverityLevel(w.Severity)
+					SeverityLevel = GetSeverityLevel(w.Severity),
+					ExpiresUtc = w.ExpiresUtc
 				});
 			}
 
@@ -1659,11 +1850,13 @@ namespace SkyPeek
 			List<WeatherAlert> alerts = [];
 			string bbox = $"{(lon - 0.2).ToString(System.Globalization.CultureInfo.InvariantCulture)},{(lat - 0.2).ToString(System.Globalization.CultureInfo.InvariantCulture)},{(lon + 0.2).ToString(System.Globalization.CultureInfo.InvariantCulture)},{(lat + 0.2).ToString(System.Globalization.CultureInfo.InvariantCulture)}";
 			string gcUrl = $"https://api.weather.gc.ca/collections/weather-alerts/items?lang=en&bbox={bbox}";
-			using HttpRequestMessage request = new(HttpMethod.Get, gcUrl);
-			request.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
-			request.Headers.TryAddWithoutValidation("Accept", "application/geo+json");
-
-			using HttpResponseMessage response = await _httpClient.SendAsync(request);
+			using HttpResponseMessage response = await SendWithRetryAsync(() =>
+			{
+				HttpRequestMessage req = new(HttpMethod.Get, gcUrl);
+				req.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
+				req.Headers.TryAddWithoutValidation("Accept", "application/geo+json");
+				return req;
+			});
 
 			if (!response.IsSuccessStatusCode) return alerts;
 
@@ -1708,6 +1901,9 @@ namespace SkyPeek
 							payloadColor = props.TryGetProperty("alert_color", out var acProp) && acProp.ValueKind == JsonValueKind.String ? acProp.GetString() : null;
 
 						string exp = props.TryGetProperty("expiration_datetime", out var expDt) && expDt.ValueKind != JsonValueKind.Null ? expDt.GetString() ?? "" : props.TryGetProperty("event_end_datetime", out var evEndDt) && evEndDt.ValueKind != JsonValueKind.Null ? evEndDt.GetString() ?? "" : "";
+						DateTimeOffset? expiresUtc = TryParseExpirationUtc(exp);
+						if (expiresUtc.HasValue && expiresUtc.Value <= DateTimeOffset.UtcNow) continue;
+
 						alerts.Add(new WeatherAlert
 						{
 							Id = alertId,
@@ -1715,7 +1911,8 @@ namespace SkyPeek
 							Sender = "Environment Canada",
 							Description = FormatAlertDescription(description) + $"\n\nExpires: {FormatExpirationDate(exp)}",
 							SeverityColor = GetColorForSeverity(impact, payloadColor),
-							SeverityLevel = GetSeverityLevel(impact)
+							SeverityLevel = GetSeverityLevel(impact),
+							ExpiresUtc = expiresUtc
 						});
 					}
 				}
@@ -1738,6 +1935,20 @@ namespace SkyPeek
 				paragraphs[i] = _whitespaceCleanupRegex.Replace(paragraphs[i].Replace("\n", " "), " ").Trim();
 			}
 			return string.Join("\n\n", paragraphs);
+		}
+
+		private static DateTimeOffset? TryParseExpirationUtc(string? rawDate)
+		{
+			if (string.IsNullOrWhiteSpace(rawDate) || rawDate == "NoExp" || rawDate == "0" || rawDate == "Undetermined")
+				return null;
+
+			return DateTimeOffset.TryParse(
+				rawDate,
+				System.Globalization.CultureInfo.InvariantCulture,
+				System.Globalization.DateTimeStyles.RoundtripKind,
+				out DateTimeOffset parsed)
+				? parsed.ToUniversalTime()
+				: null;
 		}
 
 		private static string FormatExpirationDate(string? isoDate)
@@ -1963,11 +2174,13 @@ namespace SkyPeek
 
 			try
 			{
-				using HttpRequestMessage request = new(HttpMethod.Get, nzUrl);
-				request.Headers.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36");
-				request.Headers.TryAddWithoutValidation("Accept", "application/rss+xml, application/xml, text/xml");
-
-				using HttpResponseMessage response = await _httpClient.SendAsync(request);
+				using HttpResponseMessage response = await SendWithRetryAsync(() =>
+				{
+					HttpRequestMessage req = new(HttpMethod.Get, nzUrl);
+					req.Headers.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36");
+					req.Headers.TryAddWithoutValidation("Accept", "application/rss+xml, application/xml, text/xml");
+					return req;
+				});
 				if (!response.IsSuccessStatusCode) return alerts;
 
 				using System.IO.Stream xmlStream = await response.Content.ReadAsStreamAsync();
@@ -2007,9 +2220,12 @@ namespace SkyPeek
 						{
 							try
 							{
-								using HttpRequestMessage pageRequest = new(HttpMethod.Get, link);
-								pageRequest.Headers.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36");
-								using var pageResponse = await _httpClient.SendAsync(pageRequest);
+								using var pageResponse = await SendWithRetryAsync(() =>
+								{
+									HttpRequestMessage req = new(HttpMethod.Get, link);
+									req.Headers.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36");
+									return req;
+								}, maxAttempts: 2, attemptTimeoutSeconds: 15);
 
 								if (pageResponse.IsSuccessStatusCode)
 								{
@@ -2062,6 +2278,9 @@ namespace SkyPeek
 
 						if (!affectsLocation) continue;
 
+						DateTimeOffset? expiresUtc = TryParseExpirationUtc(expiresTime);
+						if (expiresUtc.HasValue && expiresUtc.Value <= DateTimeOffset.UtcNow) continue;
+
 						alerts.Add(new WeatherAlert
 						{
 							Id = alertId,
@@ -2069,7 +2288,8 @@ namespace SkyPeek
 							Sender = "MetService New Zealand",
 							Description = FormatAlertDescription(detailedDesc) + (string.IsNullOrWhiteSpace(link) ? "" : $"\n\nMore info: {link}") + $"\n\nExpires: {FormatExpirationDate(expiresTime)}",
 							SeverityColor = GetColorForSeverity(severity, payloadColor),
-							SeverityLevel = GetSeverityLevel(severity)
+							SeverityLevel = GetSeverityLevel(severity),
+							ExpiresUtc = expiresUtc
 						});
 					}
 				}

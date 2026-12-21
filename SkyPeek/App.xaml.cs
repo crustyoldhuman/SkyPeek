@@ -1,5 +1,6 @@
 ﻿using System.Configuration;
 using System.Data;
+using System.Reflection;
 using System.Windows;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -9,6 +10,40 @@ namespace SkyPeek
 	[System.Runtime.Versioning.SupportedOSPlatform("windows10.0.19041.0")]
 	public partial class App : Application
 	{
+		public static string AppVersion { get; } = ResolveAppVersion();
+		public static string UserAgent { get; } = $"SkyPeek/{AppVersion} (+https://github.com/crustyoldhuman/SkyPeek)";
+
+		private static string ResolveAppVersion()
+		{
+			Assembly assembly = Assembly.GetExecutingAssembly();
+			string? rawVersion = assembly
+				.GetCustomAttribute<AssemblyInformationalVersionAttribute>()
+				?.InformationalVersion
+				?.Split('+')[0];
+
+			if (Version.TryParse(rawVersion, out Version? parsed))
+			{
+				if (parsed.Revision > 0) return parsed.ToString(4);
+				if (parsed.Build >= 0) return parsed.ToString(3);
+				return parsed.ToString(2);
+			}
+
+			if (!string.IsNullOrWhiteSpace(rawVersion))
+			{
+				return rawVersion;
+			}
+
+			Version? asmVersion = assembly.GetName().Version;
+			if (asmVersion != null)
+			{
+				return asmVersion.Revision > 0
+					? asmVersion.ToString(4)
+					: asmVersion.ToString(3);
+			}
+
+			return "0.0.0";
+		}
+
 		public App()
 		{
 			this.DispatcherUnhandledException += (sender, e) =>
@@ -41,6 +76,8 @@ namespace SkyPeek
 
 		protected override async void OnStartup(StartupEventArgs e)
 		{
+			bool isToastActivationLaunch = e.Args.Any(a => a.Equals(AlertToastService.ToastActivatedArg, StringComparison.OrdinalIgnoreCase));
+
 			bool createdNew;
 			try
 			{
@@ -57,13 +94,18 @@ namespace SkyPeek
 
 			if (!createdNew)
 			{
-				MessageBox.Show("SkyPeek is already running. If it's not appearing in your system tray, you may need to terminate the program from Task Manager and open it again. Sorry about that.", "SkyPeek", MessageBoxButton.OK, MessageBoxImage.Information);
+				if (!isToastActivationLaunch)
+				{
+					MessageBox.Show("SkyPeek is already running. If it's not appearing in your system tray, you may need to terminate the program from Task Manager and open it again. Sorry about that.", "SkyPeek", MessageBoxButton.OK, MessageBoxImage.Information);
+				}
 				Application.Current.Shutdown();
 				return;
 			}
 
 			PinWpfNativeRuntime();
+			AlertToastService.InitializeProcessIdentity();
 			base.OnStartup(e);
+			AlertToastService.RegisterActivator();
 
 			try
 			{
@@ -83,6 +125,7 @@ namespace SkyPeek
 
 		protected override void OnExit(ExitEventArgs e)
 		{
+			AlertToastService.Shutdown();
 			SettingsManager.Save();
 
 			if (_ownsMutex)
@@ -113,11 +156,15 @@ namespace SkyPeek
 		{
 			if (_vcRuntimeHandle != 0) return;
 
-			string[] candidateDirs =
-			[
-				AppContext.BaseDirectory,
-				System.IO.Path.GetDirectoryName(typeof(Application).Assembly.Location) ?? string.Empty
-			];
+			System.Collections.Generic.List<string> candidateDirs = [AppContext.BaseDirectory];
+
+			if (AppContext.GetData("NATIVE_DLL_SEARCH_DIRECTORIES") is string nativeSearchDirs)
+			{
+				foreach (string dir in nativeSearchDirs.Split(System.IO.Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+				{
+					candidateDirs.Add(dir);
+				}
+			}
 
 			foreach (string dir in candidateDirs)
 			{

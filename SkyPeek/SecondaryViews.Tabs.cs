@@ -307,17 +307,15 @@ namespace SkyPeek
 			ChangeTab("Current");
 		}
 
-		internal void AlertIconBorder_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+		public void ScrollToAlertLocation(string? targetCity)
 		{
-			ChangeTab("Alerts");
-
 			Dispatcher.BeginInvoke(new System.Action(() =>
 			{
-				string targetCity = ViewModel.SelectedLocationName;
-				if (string.IsNullOrEmpty(targetCity)) targetCity = ViewModel.City;
-
 				FrameworkElement? foundElement = null;
-				FindCityAlertGroupElement(AlertScroller, targetCity, ref foundElement);
+				if (!string.IsNullOrEmpty(targetCity))
+				{
+					FindCityAlertGroupElement(AlertScroller, targetCity, ref foundElement);
+				}
 
 				if (foundElement != null)
 				{
@@ -334,6 +332,15 @@ namespace SkyPeek
 					else AlertScroller.ScrollToVerticalOffset(0);
 				}
 			}), DispatcherPriority.Loaded);
+		}
+
+		internal void AlertIconBorder_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+		{
+			ChangeTab("Alerts");
+
+			string targetCity = ViewModel.SelectedLocationName;
+			if (string.IsNullOrEmpty(targetCity)) targetCity = ViewModel.City;
+			ScrollToAlertLocation(targetCity);
 		}
 
 		private static void FindCityAlertGroupElement(DependencyObject parent, string cityName, ref FrameworkElement? foundElement)

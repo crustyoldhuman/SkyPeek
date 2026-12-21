@@ -40,7 +40,7 @@ namespace SkyPeek
 	[System.Runtime.Versioning.SupportedOSPlatform("windows10.0.19041.0")]
 	internal static class RadarProcessor
 	{
-		private const string UserAgent = "SkyPeek/1.1.4 (+https://github.com/crustyoldhuman/SkyPeek)";
+		private static string UserAgent => App.UserAgent;
 		private static readonly HttpClient _httpClient = CreateHttpClient();
 		private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, BitmapSource> _mapTileCache = new();
 		private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, RadarFrame> _radarFrameCache = new();

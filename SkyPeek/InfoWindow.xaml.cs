@@ -21,6 +21,8 @@ namespace SkyPeek
 		private bool _isKeyboardNavRevealed = false;
 		private bool _isInitializing = true;
 
+		public string AppVersion => $"Version {App.AppVersion}";
+
 		public InfoWindow()
 		{
 			InitializeComponent();

@@ -140,7 +140,7 @@
 						           Foreground="#FF6B6B"/>
 						<Button.Style>
 							<Style TargetType="Button">
-								<Setter Property="Visibility" Value="Collapsed"/>
+								<Setter Property="Visibility" Value="Hidden"/>
 								<Style.Triggers>
 									<DataTrigger Binding="{Binding ElementName=UpdateButton, Path=IsMouseOver}" Value="True">
 										<Setter Property="Visibility" Value="Visible"/>

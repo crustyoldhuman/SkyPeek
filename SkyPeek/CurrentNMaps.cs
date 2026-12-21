@@ -31,7 +31,7 @@ namespace SkyPeek
 	[System.Runtime.Versioning.SupportedOSPlatform("windows10.0.19041.0")]
 	public static partial class WeatherService
 	{
-		private const string UserAgent = "SkyPeek/1.1.4 (+https://github.com/crustyoldhuman/SkyPeek)";
+		private static string UserAgent => App.UserAgent;
 		private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string City, string State, string Country)> _reverseGeoCache = new();
 		private static readonly System.Threading.SemaphoreSlim _nominatimThrottle = new(1, 1);
 		private static DateTime _lastNominatimRequestUtc = DateTime.MinValue;

@@ -1,5 +1,5 @@
-#define AppVer "1.1.4.0"
-#define AppVerShort "1.1.4"
+#define AppVer "1.1.5.0"
+#define AppVerShort "1.1.5"
 
 [Setup]
 AppId={{F9D7C2A1-4E8B-4B23-9D5C-3F2A1E6B9D78}
@@ -50,7 +50,7 @@ Source: "SkyPeek\IconLogo.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "BuildOutputs\Publish\*.json"; DestDir: "{app}"; Excludes: "SkyPeekSettings.json"; Flags: onlyifdoesntexist recursesubdirs skipifsourcedoesntexist
 
 [Icons]
-Name: "{autoprograms}\SkyPeek"; Filename: "{app}\SkyPeek.exe"; IconFilename: "{app}\IconLogo.ico"
+Name: "{autoprograms}\SkyPeek"; Filename: "{app}\SkyPeek.exe"; IconFilename: "{app}\IconLogo.ico"; AppUserModelID: "crustyoldhuman.SkyPeek"; AppUserModelToastActivatorCLSID: "A6E4D91B-7C3F-4E2A-9B81-5D2F1C8A4E63"
 Name: "{autodesktop}\SkyPeek"; Filename: "{app}\SkyPeek.exe"; Tasks: desktopicon; IconFilename: "{app}\IconLogo.ico"
 
 [Tasks]
@@ -115,6 +115,9 @@ procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usPostUninstall then
   begin
+    RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, 'Software\Classes\AppUserModelId\crustyoldhuman.SkyPeek');
+    RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, 'Software\Classes\CLSID\{A6E4D91B-7C3F-4E2A-9B81-5D2F1C8A4E63}');
+
     if DirExists(ExpandConstant('{localappdata}\SkyPeek')) then
     begin
       if MsgBox('Do you want to completely remove your saved SkyPeek locations and settings?' + #13#10#13#10 + 'Choose "No" if you want to keep your data.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = idYes then

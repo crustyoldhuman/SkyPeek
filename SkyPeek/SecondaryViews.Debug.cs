@@ -159,6 +159,10 @@
 					if (Application.Current.MainWindow is MainWindow mw)
 					{
 						mw.RefreshTrayIcon();
+						if (activeLoc != null)
+						{
+							mw.ShowAlertNotification([activeLoc.DisplayName], [alert.ScopedId]);
+						}
 					}
 				}
 				e.Handled = true;
@@ -205,14 +209,16 @@
 			else if (e.Key == Key.U && Keyboard.Modifiers == ModifierKeys.Shift)
 			{
 				MainWindow.LatestUpdateVersion = "99.99.99.99";
-				AppConfig.Current.KnownUpdateVersion = "99.99.99.99";
+				lock (AppConfig.Current.ConfigLock)
+				{
+					AppConfig.Current.KnownUpdateVersion = "99.99.99.99";
+					AppConfig.Current.LastDismissedUpdateVersion = "";
+					AppConfig.Current.LastUpdateToastDate = "";
+				}
 				SettingsManager.Save();
 
 				MainWindow.IsUpdateAvailable = true;
-				if (Application.Current.MainWindow is MainWindow mw)
-				{
-					mw.TrayIcon.ShowNotification("SkyPeek has an update!", "Right click the SkyPeek tray icon to get the new version.", H.NotifyIcon.Core.NotificationIcon.Info);
-				}
+				MainWindow.ShowUpdateNotification("SkyPeek Update Available", $"Version {MainWindow.LatestUpdateVersion} is now available on GitHub.", MainWindow.LatestUpdateVersion);
 				e.Handled = true;
 			}
 			else if (e.Key == Key.T && Keyboard.Modifiers == ModifierKeys.Shift)

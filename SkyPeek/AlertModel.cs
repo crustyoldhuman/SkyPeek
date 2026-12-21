@@ -77,6 +77,7 @@ namespace SkyPeek
 		}
 
 		public Action? OnAlertsCleared;
+		public Action? OnAlertsRebuilt;
 
 		public void RebuildGlobalAlerts(IEnumerable<SavedLocation> savedLocations, System.Collections.Concurrent.ConcurrentDictionary<string, CachedWeatherData> weatherCache)
 		{
@@ -96,7 +97,7 @@ namespace SkyPeek
 
 					if (weatherCache.TryGetValue(loc.DisplayName, out var data) && data.AlertsData != null && data.AlertsData.Count > 0)
 					{
-						var filteredAlerts = data.AlertsData.FindAll(a => a.SeverityLevel >= loc.AlertFilterLevel);
+						var filteredAlerts = data.AlertsData.FindAll(a => a.SeverityLevel >= loc.AlertFilterLevel && !a.IsExpired);
 						if (filteredAlerts.Count > 0)
 						{
 							loc.HasActiveAlert = true;
@@ -171,6 +172,8 @@ namespace SkyPeek
 				AlertIconBorderVisibility = System.Windows.Visibility.Collapsed;
 				OnAlertsCleared?.Invoke();
 			}
+
+			OnAlertsRebuilt?.Invoke();
 		}
 		protected void OnPropertyChanged(string propertyName) =>
 			PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(propertyName));

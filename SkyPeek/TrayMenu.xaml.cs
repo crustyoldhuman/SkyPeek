@@ -431,31 +431,26 @@ namespace SkyPeek
 		private void Update_Click(object sender, RoutedEventArgs e)
 		{
 			this.SoftHide(true);
-			try
-			{
-				string url = string.IsNullOrEmpty(MainWindow.LatestUpdateVersion)
-					? "https://github.com/crustyoldhuman/SkyPeek/releases"
-					: $"https://github.com/crustyoldhuman/SkyPeek/releases/tag/v{MainWindow.LatestUpdateVersion}";
-
-				System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
-			}
-			catch { }
-
-			MainWindow.IsUpdateAvailable = false;
-			UpdateButton.Visibility = Visibility.Collapsed;
-			AppConfig.Current.LastDismissedUpdateVersion = MainWindow.LatestUpdateVersion;
-			SettingsManager.Save();
+			MainWindow.OpenUpdateReleasePage();
 		}
 
 		private void DismissUpdate_Click(object sender, RoutedEventArgs e)
 		{
 			e.Handled = true; // Prevent the click from bubbling up to the UpdateButton
 
-			MainWindow.IsUpdateAvailable = false;
 			UpdateButton.Visibility = Visibility.Collapsed;
 
-			AppConfig.Current.LastDismissedUpdateVersion = MainWindow.LatestUpdateVersion;
-			SettingsManager.Save();
+			if (Application.Current.MainWindow is MainWindow mainWindow)
+			{
+				mainWindow.DismissUpdateNotification();
+			}
+			else
+			{
+				MainWindow.IsUpdateAvailable = false;
+				AppConfig.Current.LastDismissedUpdateVersion = MainWindow.LatestUpdateVersion;
+				SettingsManager.Save();
+				AlertToastService.ClearUpdateToast();
+			}
 
 			this.SoftHide();
 		}

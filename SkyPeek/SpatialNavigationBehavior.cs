@@ -773,6 +773,7 @@ namespace SkyPeek
 					{
 						e.Handled = true;
 						if (window.WindowsLocationCheckbox.IsEnabled) window.WindowsLocationCheckbox.Focus();
+						else if (window.EnableSystemAlertNotificationsCheckbox.IsEnabled) window.EnableSystemAlertNotificationsCheckbox.Focus();
 						else window.StartupCheckbox.Focus();
 						return;
 					}
@@ -824,7 +825,12 @@ namespace SkyPeek
 				}
 			}
 
-			if (e.Key == Key.Down && Keyboard.FocusedElement == window.WindowsLocationCheckbox)
+			bool focusIntervalFromSystemCheckbox =
+				Keyboard.FocusedElement == window.WindowsLocationCheckbox ||
+				(Keyboard.FocusedElement == window.EnableSystemAlertNotificationsCheckbox && !window.WindowsLocationCheckbox.IsEnabled) ||
+				(Keyboard.FocusedElement == window.StartupCheckbox && !window.EnableSystemAlertNotificationsCheckbox.IsEnabled && !window.WindowsLocationCheckbox.IsEnabled);
+
+			if (e.Key == Key.Down && focusIntervalFromSystemCheckbox)
 			{
 				e.Handled = true;
 				window.IntervalInput.Tag = "Navigating";

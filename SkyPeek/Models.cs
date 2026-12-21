@@ -173,6 +173,10 @@ namespace SkyPeek
 		public string Description { get; set; } = "";
 		public System.Windows.Media.Color SeverityColor { get; set; } = System.Windows.Media.Color.FromRgb(205, 90, 90);
 		public int SeverityLevel { get; set; } = 1;
+		public DateTimeOffset? ExpiresUtc { get; set; }
+
+		[System.Text.Json.Serialization.JsonIgnore]
+		public bool IsExpired => ExpiresUtc.HasValue && ExpiresUtc.Value <= DateTimeOffset.UtcNow;
 
 		private bool _isNew = false;
 		public bool IsNew

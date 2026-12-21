@@ -226,10 +226,25 @@ namespace SkyPeek
 					if (ViewModel.CurrentActiveView == "Summary") SummaryIconAnimation.PlayAnimation();
 					if (ViewModel.CurrentActiveView == "Radar") PlayRadar();
 
-					if (MainWindow.IsUpdateAvailable && !MainWindow.HasSeenUpdateToast)
+					if (!IsPreviewMode && !AlertToastService.IsPackaged && MainWindow.IsUpdateAvailable)
 					{
-						MainWindow.HasSeenUpdateToast = true;
-						ToastNotification.TriggerToast(ToastText, "Update available! Right click the SkyPeek tray icon for info.", stayOnScreenSeconds: 6, delayEntranceMs: 500);
+						string today = DateTime.Today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+						bool shouldShowToast = false;
+
+						lock (AppConfig.Current.ConfigLock)
+						{
+							if (AppConfig.Current.LastUpdateToastDate != today)
+							{
+								AppConfig.Current.LastUpdateToastDate = today;
+								shouldShowToast = true;
+							}
+						}
+
+						if (shouldShowToast)
+						{
+							SettingsManager.Save();
+							ToastNotification.TriggerToast(ToastText, "Update available! Right click the SkyPeek tray icon for info.", stayOnScreenSeconds: 6, delayEntranceMs: 500);
+						}
 					}
 				}
 				else

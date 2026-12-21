@@ -138,16 +138,39 @@ namespace SkyPeek
 			}
 		}
 
+		private void UpdateSystemAlertNotificationsState(bool alertsEnabled)
+		{
+			if (!AlertToastService.IsPackaged)
+			{
+				EnableSystemAlertNotificationsCheckbox.Content = "Enable Windows notifications";
+				EnableSystemAlertNotificationsCheckbox.IsEnabled = true;
+				EnableSystemAlertNotificationsCheckbox.Opacity = 1.0;
+				EnableSystemAlertNotificationsCheckbox.ToolTip = alertsEnabled
+					? null
+					: "Weather alerts are disabled; applies to app updates only";
+				return;
+			}
+
+			EnableSystemAlertNotificationsCheckbox.Content = "Enable system notifications for alerts";
+			EnableSystemAlertNotificationsCheckbox.IsEnabled = alertsEnabled;
+			EnableSystemAlertNotificationsCheckbox.Opacity = alertsEnabled ? 1.0 : 0.5;
+			EnableSystemAlertNotificationsCheckbox.ToolTip = alertsEnabled
+				? null
+				: "Weather alerts must be enabled in the Alerts tab";
+		}
+
 		private void EnableWeatherAlertsCheckbox_Checked(object sender, RoutedEventArgs e)
 		{
 			EnableAlertToneCheckbox.IsEnabled = true;
 			EnableTrayAlertColorsCheckbox.IsEnabled = true;
+			UpdateSystemAlertNotificationsState(true);
 		}
 
 		private void EnableWeatherAlertsCheckbox_Unchecked(object sender, RoutedEventArgs e)
 		{
 			EnableAlertToneCheckbox.IsEnabled = false;
 			EnableTrayAlertColorsCheckbox.IsEnabled = false;
+			UpdateSystemAlertNotificationsState(false);
 		}
 
 		private void LoadSettingsToUI(AppConfig config)
@@ -169,11 +192,13 @@ namespace SkyPeek
 			UseAnimatedIcons.IsChecked = config.UseAnimatedIcons;
 			SlideoutScaleSlider.Value = config.SlideoutScale;
 			EnableWeatherAlertsCheckbox.IsChecked = config.EnableWeatherAlerts;
+			EnableSystemAlertNotificationsCheckbox.IsChecked = config.EnableSystemAlertNotifications;
 			EnableAlertToneCheckbox.IsChecked = config.EnableAlertTone;
 			AlertVolumeSlider.Value = config.AlertVolume;
 			EnableTrayAlertColorsCheckbox.IsChecked = config.EnableTrayAlertColors;
 			EnableAlertToneCheckbox.IsEnabled = config.EnableWeatherAlerts;
 			EnableTrayAlertColorsCheckbox.IsEnabled = config.EnableWeatherAlerts;
+			UpdateSystemAlertNotificationsState(config.EnableWeatherAlerts);
 
 			EnableHotkeyCheckbox.IsChecked = config.EnableHotkey;
 			_currentModifiers = config.HotkeyModifiers;
@@ -388,6 +413,7 @@ namespace SkyPeek
 			AppConfig.Current.DisableAnimations = UseAnimationsCheckbox.IsChecked == true;
 			AppConfig.Current.UseAnimatedIcons = UseAnimatedIcons.IsChecked == true;
 			AppConfig.Current.EnableWeatherAlerts = EnableWeatherAlertsCheckbox.IsChecked == true;
+			AppConfig.Current.EnableSystemAlertNotifications = EnableSystemAlertNotificationsCheckbox.IsChecked == true;
 			AppConfig.Current.EnableAlertTone = EnableAlertToneCheckbox.IsChecked == true;
 			AppConfig.Current.AlertVolume = AlertVolumeSlider.Value;
 			AppConfig.Current.EnableTrayAlertColors = EnableTrayAlertColorsCheckbox.IsChecked == true;
@@ -421,6 +447,16 @@ namespace SkyPeek
 				mainWindow.UpdateSlideoutAlertsVisibility();
 				mainWindow.UpdateSlideoutIconState();
 				mainWindow.RefreshTrayIcon(debounced: true);
+
+				if (!AppConfig.Current.EnableWeatherAlerts || !AppConfig.Current.EnableSystemAlertNotifications)
+				{
+					mainWindow.ClearAlertNotification();
+				}
+
+				if (!AppConfig.Current.EnableSystemAlertNotifications)
+				{
+					AlertToastService.ClearUpdateToast();
+				}
 
 				if (requiresThemeRefresh)
 				{

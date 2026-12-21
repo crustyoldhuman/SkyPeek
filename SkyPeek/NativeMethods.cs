@@ -102,5 +102,19 @@ namespace SkyPeek
 		internal static partial uint RegisterWindowMessage(string lpString);
 		internal const int NIN_SELECT = 0x400; // Left-click/Enter
 		internal const int NIN_KEYSELECT = 0x401; // Keyboard Enter/Space
+
+		[LibraryImport("shell32.dll", StringMarshalling = StringMarshalling.Utf16)]
+		internal static partial int SetCurrentProcessExplicitAppUserModelID(string appID);
+
+		[LibraryImport("ole32.dll")]
+		internal static partial int CoRegisterClassObject(
+			in Guid rclsid,
+			IntPtr pUnk,
+			uint dwClsContext,
+			uint flags,
+			out uint lpdwRegister);
+
+		[LibraryImport("ole32.dll")]
+		internal static partial int CoRevokeClassObject(uint dwRegister);
 	}
 }

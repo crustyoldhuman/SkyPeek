@@ -350,6 +350,39 @@ namespace SkyPeek
 				_currentWeather.NotifyAllPropertiesChanged();
 				WeatherArraysTruncated?.Invoke();
 			}
+
+			bool expiredAlertsRemoved = false;
+			lock (AppConfig.Current.ConfigLock)
+			{
+				foreach (var cached in AppConfig.Current.WeatherCache.Values)
+				{
+					if (cached.AlertsData != null && cached.AlertsData.RemoveAll(a => a.IsExpired) > 0)
+					{
+						expiredAlertsRemoved = true;
+					}
+				}
+			}
+
+			if (_currentWeather.AlertsData != null && _currentWeather.AlertsData.RemoveAll(a => a.IsExpired) > 0)
+			{
+				expiredAlertsRemoved = true;
+			}
+
+			if (expiredAlertsRemoved)
+			{
+				lock (AppConfig.Current.ConfigLock)
+				{
+					AlertState.RebuildGlobalAlerts(AppConfig.Current.SavedLocations, AppConfig.Current.WeatherCache);
+				}
+
+				System.Windows.Application.Current.Dispatcher.Invoke(() =>
+				{
+					if (System.Windows.Application.Current.MainWindow is MainWindow mw)
+					{
+						mw.RefreshTrayIcon(debounced: true);
+					}
+				});
+			}
 		}
 
 		private CachedWeatherData? _pristineWeather;
