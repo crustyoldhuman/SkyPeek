@@ -55,15 +55,16 @@ Thanks for checking out SkyPeek! I believe weather is basically a human right an
 
 ### Installation
 
-To install via Microsoft Store, visit this URL: https://apps.microsoft.com/detail/9PK6CB35BSGD <br>
-*Note: Installation instructions do not apply to Microsoft Store installations*
+<p align="left"><a href="https://apps.microsoft.com/detail/9pk6cb35bsgd?referrer=appbadge&mode=full" target="_blank"  rel="noopener noreferrer">
+	<img src="https://get.microsoft.com/images/en-us%20dark.svg" width="250"/>
+</a></p>
 
-1. Double-click SkyPeek_1.0.0_Setup.exe, or whatever version you're installing after downloading it from the most current version on the Releases page. 
-2. Push "Next". Accept the license agreement, and press "Next" again.
+#### Manual Installation via GitHub Releases:
+1. Visit the <a href="https://github.com/crustyoldhuman/SkyPeek/releases">Releases</a> page and download the `SkyPeek_(version)_Setup.exe` file for the most recent release.
+2. Run the downloaded setup file, and follow the directions on screen. 
 3. Verify the default installation path, or select your own from the "Browse" button. Press "Next" to continue.
-4. Select whether or not to receive the optional Desktop shortcut.
-5. Verify installation procedures, and then click "Install".
-6. Once the installer completes the operation, SkyPeek is installed and ready to go. Click "Finish" to launch the program.
+4. Verify installation procedures, and then click "Install".
+5. Once the installer completes the operation, SkyPeek is installed and ready to go. Click "Finish" to launch the program.
 
 ### Removal
 1. Open your Windows Settings -> Installed Apps
