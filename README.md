@@ -1,7 +1,6 @@
-# <p align="center">Welcome to SkyPeek</p>
+# <p align="center">Welcome to SkyPeek!</p>
 <br>
 <p align="center"><img height="380" alt="SkyPeek Promotional Poster Art" src="https://github.com/user-attachments/assets/d7f48193-8269-4e90-905e-b60c21ed5159" /></p>
-
 
 <div align="center">
 <h4>Take a peek into your weather.</h4></div>
@@ -116,9 +115,9 @@ So I made SkyPeek—a free, open-source Windows 10/11 weather app that puts live
 <p align="center"><img width="500" alt="CurrentWeatherPromo" src="https://github.com/user-attachments/assets/4a07731f-6909-46f1-bc8c-bd5a581aaf59" /></p>
 
 - The Daily tab provides you with a complete 10-day forecast for your current location. To navigate through the daily forecasts click on the scroll bar, use your mouse's scroll wheel, or use keyboard controls to navigate right and left through the cards. 
-- Like the Hourly tab, the precipitation values on the hourly cards automatically transitions between the forecasted precipitation amount and the chance of precipitation. Similarly, the UV index and Air Quality values also automatically transition to keep the weather widget compact.
+- Like the Current tab, the precipitation values on the daily cards automatically transitions between the forecasted precipitation amount and the chance of precipitation. Similarly, the UV index and Air Quality values also automatically transition to keep the weather widget compact.
 - You may notice the Daily tab graph has two lines compared to the Hourly tab's single line. These two lines are colored to represent the high and low temperatures for the displayed day's forecast card. When you scroll through the cards you can use the color of the lines to get a rapid sense of how the daily temperatures will proceed for the future. 
-- The Daily tab also presents its daily forecast in two ways: the graph view, and the agenda view. To swap between these two views, you can click the button on the top-right of the Current tab to toggle between the two. Additionally, you can double-click anywhere on the Daily cards themselves to quickly toggle from agenda to graph and back again. 
+- The Daily tab also presents its daily forecast in two ways: the graph view, and the agenda view. To swap between these two views, you can click the button on the top-right of page to toggle between the two. Additionally, you can double-click anywhere on the Daily cards themselves to quickly toggle from agenda to graph and back again. 
 
 ## Location Management
 <p align="center"><img width="500" alt="CurrentWeatherPromo" src="https://github.com/user-attachments/assets/e9afca7a-a5a8-4653-a632-c8381af7dc2c" /></p>
