@@ -308,15 +308,15 @@ Licensed under the [Apache License, Version 2.0](https://www.apache.org/licenses
 <h3><p align="center">ProperDim</h3></p>
 <p align="center">A screen brightness management and automation utility I designed specifically for PCs running on HDTVs so you have better control over your brightness levels without messing with your TV's terrible settings menu. Works on regular monitors as well. Includes hotkeys, state recovery, and custom minimum brightness settings.
 
+<p align="center"><img width="400" alt="ProperDim Banner" src="https://github.com/user-attachments/assets/bae3ad72-5907-4276-b488-631919e46f79" /></p>
+<p align="center">GitHub page: https://github.com/crustyoldhuman/ProperDim</p>
+<p align="center">Microsoft Store (automatic updates): https://apps.microsoft.com/detail/9p4lhj799hxm</p>
+
 <h3><p align="center">ProperHush</h3>
 <p align="center">ProperDim's friendly companion. A simple audio controller for taming late-night listening in one click. Calm booming bass with Night Mode or pull quiet dialogue forward with Voice Boost, and automate both in the schedule. (Requires Equalizer APO, bundled with installer)
 <p align="center"><img width="400" src="https://github.com/user-attachments/assets/c1bc9e92-6fec-46f7-96d2-dcce73007053" /></p>
 <p align="center">GitHub page: https://github.com/crustyoldhuman/ProperHush</p>
 <p align="center">Microsoft Store: https://apps.microsoft.com/detail/9mzz3rf6pcsp</p>
-
-<p align="center"><img width="400" alt="ProperDim Banner" src="https://github.com/user-attachments/assets/bae3ad72-5907-4276-b488-631919e46f79" /></p>
-<p align="center">GitHub page: https://github.com/crustyoldhuman/ProperDim</p>
-<p align="center">Microsoft Store (automatic updates): https://apps.microsoft.com/detail/9p4lhj799hxm</p>
 
 <h3><p align="center">Rapt Media Player</h3></p>
 <p align="center">Rapt is a zero-bloat, minimalist media player designed for dark-room viewing, featuring dynamic ambient edge-glow, a tasteful audio visualizer, custom draggable subtitles, and instant hardware upscaling. It's entirely local and privacy-respecting, and can be downloaded and ran offline, or you can bookmark the live github url below.
