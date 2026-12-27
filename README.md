@@ -88,7 +88,7 @@ So I made SkyPeek—a free, open-source Windows 10/11 weather app that puts live
 - To use keyboard navigation, press an arrow key when a SkyPeek window is in focus. Then use the arrow keys to move the selection indicator around and press "Enter" to choose your selection. "Backspace" will take you back.
 - To summon the pop-up weather window with a hotkey, you must go to SkyPeek Settings -> Behavior to enable this feature and setup your hotkey. 
 - To access the tray icon menu without a mouse, press "Win + B" on your keyboard and then navigate with the arrows to the SkyPeek tray icon. You can then press "Shift + F10" to open the right click menu, or "Enter" to open the weather window. 
-- Left-click the tray icon to bring up your home locations' weather info at any time. Right-click the tray icon for additional options & settings. 
+- Left-click the tray icon to bring up your home location's weather info at any time. Right-click the tray icon for additional options & settings. 
 - SkyPeek fully supports all mouse navigation features and utilizes the scroll wheel and click-and-drag operations intuitively. For more specific mouse control interactions, please read the additional sections below. 
 
 ## Current Tab
@@ -151,7 +151,7 @@ So I made SkyPeek—a free, open-source Windows 10/11 weather app that puts live
 
 - To access the daily summary, click on the large weather icon above the current temperature display in the Current tab. 
 - Here, the entire day's weather is summarized for your selected location in paragraph form with bolded weather values — including a friendly sunscreen reminder, if you'll need it.
-- Beneath the summary paragraph you can find the days Moon phase as well. Make sure your water and crystals are good and charged. 
+- Beneath the summary paragraph you can find the day's Moon phase as well. Make sure your water and crystals are good and charged. 
 - Below that is a table for the day's Air Quality report. Here you can find both primary and secondary air pollutants and their severity ratings for the day for your selected location. 
 - Like the Alerts page, the text here supports highlighting and copying so you can easily share your daily summary with friends or family. 
 
@@ -216,13 +216,13 @@ SkyPeek connects to various free, non-commercial weather and mapping services to
 
 ## Updates & Support
 
-- Updates: If an update is released, you will receive a notification (if enabled in Windows) in your Windows notifications along with a download link, and a new  option in SkyPeek's right click menu will appear for the update as well. This only applies to SkyPeek users that installed the program via the .exe setup file or the standalone portable version of the program. The Windows App store comes with automatic updates automatically and will not exhibit this update behavior.
+- Updates: If an update is released, you will receive a notification (if enabled in Windows) in your Windows notifications along with a download link, and a new  option in SkyPeek's right click menu will appear for the update as well. This only applies to SkyPeek users that installed the program via the .exe setup file or the standalone portable version of the program. The Windows App store comes with automatic updates and will not exhibit this update behavior.
 - **Offline mode**: if your system goes offline, an "Offline" tag will get added to your tray icon tooltip. Your last downloaded weather models will be displayed until connection is restored. Restoring connection will trigger an update if the time offline exceeds your weather refresh interval. 
 - **API Unreachable**: if the weather services go down or your connection gets rate limited and you're not getting refresh updates (are you using any other weather sites or programs that may share the same API?), an "API Unreachable" tag will be added to your tray icon tooltip. The last downloaded weather models will be displayed normally until connection to weather services has been restored. This will trigger an update if the disconnection time exceeds your refresh interval.
 - **Stuttering navigation, or slow transitions?** Try disabling window transparency and the animated weather icons in Settings -> Appearance. 
 - **In the event that SkyPeek becomes unresponsive**, disappears from the system tray, or any other strange behavior — right click the windows taskbar and click "Task Manager". Then, search for SkyPeek and right-click on it. Choose "End task". Reopen SkyPeek.
 - **Contact info**: SkyPeek is a personal passion project and does not offer contact information for formal support. If you want to stalk the developer, you can find them playing games on Twitch or YouTube @crustyoldhuman
-- For a genuine issue with the app (like if you've discovered an error log by your settings file) breaking or failing to do it's weather duties properly, please submit an issue here on GitHub. NOTE: I will check here periodically but again, SkyPeek is not my fulltime job, but a passion project.
+- For a genuine issue with the app (like if you've discovered an error log by your settings file) breaking or failing to do its weather duties properly, please submit an issue here on GitHub. NOTE: I will check here periodically but again, SkyPeek is not my fulltime job, but a passion project.
   - https://github.com/crustyoldhuman/SkyPeek/issues
 
 ## Privacy Policy
