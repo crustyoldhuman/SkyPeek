@@ -8,7 +8,9 @@
 
 ## Introduction
 
-Thanks for checking out SkyPeek! I believe weather is basically a human right and as a species we deserve an easy way to get the weather (which our taxes pay for anyways) without being subjected to clickbait articles, stalkerish telemetry, subscription models, and all the other terrible things that plague modern software. So, I made SkyPeek--a fully featured, compact, efficient, and beautiful weather app that lives right in your PCs system tray by the clock. If you're looking for a one-stop shop for radar, per-city granular alerts, Windows theme integration, 10-day forecast, 24-hour forecast, Daily summary with air quality ratings, plenty of other bells & whistles, all with no registration, signs up, or API keys required anywhere--give SkyPeek a chance. 
+Thanks for checking out SkyPeek! I believe weather is basically a human right, and as a species we deserve an easy way to check it (since our taxes pay for it anyway) without wading through clickbait news feeds, stalkerish telemetry, subscriptions, or MSN Weather ads.
+
+So I made SkyPeek—a free, open-source Windows 10/11 weather app that puts live temperature right in your taskbar system tray by the clock. If you're looking for a clean alternative to the Windows 11 Weather Widget with live radar, per-city severe weather alerts, 24-hour and 10-day forecasts, air quality, and native Windows theme integration—all with no accounts, sign-ups, or API keys—give SkyPeek a chance.
 
 <p align="center"><img width="400" alt="AdTrackingFreePromo" src="https://github.com/user-attachments/assets/48858a94-a481-484e-aef6-75306d3d1d3c" /> <img width="400" alt="AdTrackingFreePromo" src="https://github.com/user-attachments/assets/a4a7b67e-6290-4b81-bf8c-0b7183a557c6" /></p>
 
